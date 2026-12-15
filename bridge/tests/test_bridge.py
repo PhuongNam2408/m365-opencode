@@ -102,7 +102,7 @@ class ParseTests(unittest.TestCase):
 
 
 class BridgeTests(unittest.TestCase):
-    def first(self, user="sửa add"):
+    def first(self, user="xem add"):
         return {"model": "copilot", "messages": [SYSTEM, {"role": "user", "content": user}], "tools": TOOLS}
 
     def test_tool_loop_sends_only_new_messages(self):
@@ -160,7 +160,7 @@ class BridgeTests(unittest.TestCase):
         be = Stub([ModelLimitError("Model đã hết lượt"), "Xong."])
         r = Bridge(be).complete(self.first())
         self.assertEqual((r.text, be.next_calls, be.chats), ("Xong.", 1, 2))
-        self.assertIn("sửa add", be.sent[1])
+        self.assertIn("xem add", be.sent[1])
 
     def test_long_first_message_is_split(self):
         be = Stub(["ok"] * 10)
@@ -314,7 +314,7 @@ class BridgeTests(unittest.TestCase):
         be = Stub([shown, edit])
         r = Bridge(be).complete(self.first("Now fix the add function in calc.py"))
         self.assertEqual([c.name for c in r.calls], ["edit"])
-        self.assertIn("did not make it", be.sent[1])
+        self.assertIn("You did not make the change", be.sent[1])
 
     def test_explanation_for_a_question_is_kept(self):
         be = Stub(["```\ndef add(a, b): ...\n```\nadd returns a - b."])
@@ -349,6 +349,19 @@ class BridgeTests(unittest.TestCase):
     def test_other_long_results_keep_head_and_tail(self):
         out = P.cut_result("x" * 30000, 12000)
         self.assertIn("characters cut from the middle", out)
+
+    def test_asking_for_the_file_instead_of_fixing_gets_a_nudge(self):
+        """16/12 r15 e09 (Auto): 'Please provide calc.py so I can fix the add(a, b) function.' + the code."""
+        read = block("[[TOOL read]]\npath: calc.py\n[[END]]")
+        be = Stub(["Please provide calc.py so I can fix the add(a, b) function.\nThe expected correction is:\n"
+                   "def add(a, b):\n    return a + b", read])
+        r = Bridge(be).complete(self.first("The add function in calc.py is wrong. Fix it (only edit the file)."))
+        self.assertEqual([c.name for c in r.calls], ["read"])
+
+    def test_question_about_a_fix_is_answered_not_nudged(self):
+        be = Stub(["Change return a - b to return a + b."])
+        r = Bridge(be).complete(self.first("How do I fix add in calc.py?"))
+        self.assertEqual(len(be.sent), 1)
 
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])

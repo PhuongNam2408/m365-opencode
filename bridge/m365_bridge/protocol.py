@@ -448,9 +448,12 @@ CHANGE_ASK = re.compile(r"\b(fix|change|create|edit|rewrite|rename|append|update
                         r"refactor|implement|insert)\b|(?:^|[.!?\n]\s*|\b(?:and|then|please|now|also)\s+)add\b|"
                         r"\b(sửa|thêm|tạo|đổi|xóa|xoá|viết|ghi)\b", re.I)
 SHOWS_CHANGE = re.compile(r"```|\breplace\b|\bchange\b .* \bto\b|\bthay\b", re.I | re.S)
-NUDGE_APPLY = ("You showed or described the change but did not make it. Apply it now on the user's computer "
-               "with tool blocks (edit or write; format above).")
+NUDGE_APPLY = ("You did not make the change the user asked for: no tool block was in your reply. Read the files you "
+               "need and apply the change now on the user's computer with tool blocks (read, edit, write; format above).")
 
 
 def describes_change_only(reply: str, ask: str) -> bool:
-    return "[[TOOL" not in reply and bool(CHANGE_ASK.search(ask or "")) and bool(SHOWS_CHANGE.search(reply))
+    """The user ORDERED a change (not a question) and the reply has no tool block: whatever it says ("Please provide
+    calc.py so I can fix it", code shown, "the fix is ..."), nothing was done (16/12 r11 e17, r15 e09)."""
+    ask = ask or ""
+    return "[[TOOL" not in reply and bool(CHANGE_ASK.search(ask)) and "?" not in ask
