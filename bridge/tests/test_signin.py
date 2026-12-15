@@ -116,5 +116,56 @@ class ServeSignsIn(unittest.TestCase):
         self.assertFalse((trace / "login").exists())
 
 
+class LauncherTellsTheUser(unittest.TestCase):
+    """The bridge runs in its own minimized console: what it needs from the user must reach the user's terminal."""
+
+    def _env(self, cfg: dict, script: dict):
+        import contextlib
+        import io
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "home").mkdir()
+        (tmp / "home" / "bridge.json").write_text(json.dumps(cfg), encoding="utf-8")
+        (tmp / "fake.json").write_text(json.dumps(dict(script, trace_dir=str(tmp / "trace"))), encoding="utf-8")
+        saved = dict(os.environ)
+        os.environ.update(M365_BRIDGE_FAKE_BACKEND=str(tmp / "fake.json"), M365_HOME=str(tmp / "home"),
+                          PYTHONPATH=str(BRIDGE), PYTHONIOENCODING="utf-8")
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
+        out = io.StringIO()
+        return out, contextlib.redirect_stdout(out)
+
+    def _kill(self, port):
+        from m365_bridge import state
+        pid = state.read(port).get("pid")
+        if pid:
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+
+    def test_why_the_bridge_stopped_is_shown(self):
+        from m365_bridge import launcher
+        out, redirect = self._env({"auto_login": False}, {"replies": ["hi"], "not_signed_in": 1})
+        port = _free_port()
+        with redirect:
+            ok = launcher.start_bridge(port)
+        self.assertFalse(ok)
+        self.assertIn("Not signed in", out.getvalue())
+
+    def test_sign_in_is_announced_and_waited_for(self):
+        from m365_bridge import launcher
+        out, redirect = self._env({}, {"replies": ["hi"], "not_signed_in": 1, "login_sleep": 4})
+        port = _free_port()
+        old = launcher.READY_WAIT
+        launcher.READY_WAIT = 3                     # shorter than the sign-in: only the sign-in wait can save it
+        try:
+            with redirect:
+                ok = launcher.start_bridge(port)
+        finally:
+            launcher.READY_WAIT = old
+            self._kill(port)
+        self.assertTrue(ok, out.getvalue())
+        self.assertIn("Sign in to Microsoft in the Edge window", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

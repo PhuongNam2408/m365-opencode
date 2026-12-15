@@ -5,6 +5,7 @@ Fixes the start-up that looked frozen ("Opening Copilot..." and nothing else).
 ## What's new
 
 - **Expired sign-in is handled for you.** When your Microsoft session has expired, Copilot sends the browser to Microsoft's sign-in page. 0.1.1 waited there silently for about 2 minutes (forever-looking in headless mode). Now m365-opencode notices within about 12 seconds, opens a normal Edge window so you can sign in (including MFA), then continues in the background by itself.
+- The terminal where you ran `m365-opencode` now tells you when to sign in and waits for you (up to 12 minutes, enough for MFA); if the bridge stops while starting, the terminal shows why.
 - Set `"auto_login": false` in `bridge.json` to get the old behaviour (stop with "Run: m365-opencode login").
 - **Copilot's "Something went wrong. Please try again." card is no longer passed to OpenCode as an answer.** The bridge retries in a new chat (history replayed) up to 2 times, then reports a clear error.
 - **Accounts without some models (or without a model picker) no longer slow every new chat.** What your Copilot lacks (Auto, GPT, Sonnet, Opus, or the picker itself) is learnt once per run; the next available model in the chain is still found, else Copilot's default model is used.

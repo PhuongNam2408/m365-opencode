@@ -12,12 +12,23 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 def check(case, d: Path):
     errs = []
     res = json.loads((d / "result.json").read_text(encoding="utf-8"))
-    if res.get("error"):
+    ch = case.get("checks", {})
+    if res.get("error") and not ch.get("expect_error"):
         errs.append(f"job error: {res['error']}")
+    if ch.get("max_secs") and (res.get("secs") or 0) > ch["max_secs"]:
+        errs.append(f"took {res.get('secs')} s (> {ch['max_secs']} s)")
     log = ANSI.sub("", (d / "opencode.log").read_text(encoding="utf-8", errors="replace")) if (d / "opencode.log").exists() else ""
     ws = d / "ws"
     src = REPO / "testdata" / case["workspace"]
-    ch = case.get("checks", {})
+    blog = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((d / "home" / "logs").glob("*.log"))) \
+        if (d / "home" / "logs").exists() else ""
+    blog += (d / "bridge.log").read_text(encoding="utf-8", errors="replace") if (d / "bridge.log").exists() else ""
+    for n in ch.get("bridge_log_contains", []):
+        if n not in blog:
+            errs.append(f"bridge log lacks {n!r}")
+    for n in ch.get("bridge_log_not_contains", []):
+        if n in blog:
+            errs.append(f"bridge log has {n!r}")
     for f in ch.get("files_exist", []):
         if not (ws / f).exists():
             errs.append(f"missing {f}")

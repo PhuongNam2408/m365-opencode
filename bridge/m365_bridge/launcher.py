@@ -17,8 +17,11 @@ from pathlib import Path
 
 from m365_cli import log, paths
 
+from . import state
+
 PORT = 4143
 READY_WAIT = 180
+SIGN_IN_WAIT = 720         # while the bridge waits for the user to sign in (MFA can take a while)
 
 
 def _health(port: int) -> bool:
@@ -77,16 +80,25 @@ def start_bridge(port: int) -> bool:
     else:
         kw = {"start_new_session": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     print("Starting m365-bridge (Copilot through a hidden Edge; minimized window \"m365-bridge\")...", flush=True)
+    state.write(port, "starting")                           # no stale "error"/"ready" from an older run
     proc = subprocess.Popen(cmd, **kw)
-    end = time.time() + READY_WAIT
+    end, told = time.time() + READY_WAIT, False
     while time.time() < end:
         if _health(port):
             return True
+        st = state.read(port)
+        if st.get("state") == "signing_in" and not told:
+            print(st.get("message") or "Sign in to Microsoft in the Edge window that just opened.", flush=True)
+            end, told = time.time() + SIGN_IN_WAIT, True
         if proc.poll() is not None:
-            print("m365-bridge stopped while starting. If you have not signed in yet, run: m365-opencode login")
+            st = state.read(port)
+            why = st.get("message") if st.get("state") == "error" else ""
+            print(f"m365-bridge stopped while starting: {why}" if why else
+                  "m365-bridge stopped while starting. If you have not signed in yet, run: m365-opencode login")
             return False
         time.sleep(1)
-    print("m365-bridge is not ready after 3 minutes: check the \"m365-bridge\" window.")
+    print(f"m365-bridge is not ready after {READY_WAIT // 60 if not told else SIGN_IN_WAIT // 60} minutes: "
+          "check the \"m365-bridge\" window.")
     return False
 
 

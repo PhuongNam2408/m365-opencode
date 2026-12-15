@@ -40,7 +40,8 @@ class FakeBackend(Backend):
             self.replies = list(data["replies"])
             self.start_sleep = float(data.get("start_sleep", 0))
             self.trace_dir = str(data.get("trace_dir") or "")
-            self.not_signed_in = int(data.get("not_signed_in", 0))   # new_chat() raises NotSignedIn this often
+            self.not_signed_in = int(data.get("not_signed_in", 0))
+            self.login_sleep = float(data.get("login_sleep", 0))     # a user taking this long to sign in   # new_chat() raises NotSignedIn this often
             left = Path(self.trace_dir) / "not_signed_in_left" if self.trace_dir else None
             if left is not None and left.exists():
                 self.not_signed_in = int(left.read_text(encoding="utf-8") or 0)
@@ -77,6 +78,7 @@ class FakeBackend(Backend):
 
     def login(self) -> None:
         self._mark("login")
+        _sleep(self.login_sleep)
 
     def send(self, text: str, progress=None) -> str:
         self.sent.append(text)

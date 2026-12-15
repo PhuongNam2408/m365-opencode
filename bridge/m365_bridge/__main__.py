@@ -17,6 +17,7 @@ from m365_cli import log, paths
 from m365_cli.backends.base import BackendError, NotSignedIn
 
 from .core import Bridge
+from . import state
 from .server import Worker, serve
 
 DEFAULT_PORT = 4143
@@ -97,6 +98,8 @@ def cmd_serve(cfg: dict, args) -> int:
     headless = bool(cfg.get("headless", False)) and not args.show
     window = "normal" if args.show else cfg.get("window", "offscreen")
     models = cfg.get("models") or DEFAULT_MODELS
+    port = args.port or int(cfg.get("port", DEFAULT_PORT))
+    state.write(port, "starting")
 
     def factory():
         be = make_backend(cfg, headless=headless, model=args.model, window=window)
@@ -110,6 +113,8 @@ def cmd_serve(cfg: dict, args) -> int:
                 watchdog()
                 be.close()
                 print(f"{ex}\nOpening an Edge window so you can sign in (including MFA)...", flush=True)
+                state.write(port, "signing_in", "Sign in to Microsoft in the Edge window that just opened "
+                                                "(including MFA). Waiting up to 10 minutes...")
                 login_be = make_backend(cfg, headless=False, model=None)       # a normal, visible window
                 try:
                     login_be.login()
@@ -133,11 +138,11 @@ def cmd_serve(cfg: dict, args) -> int:
     try:
         worker.ready.result()
     except BackendError as ex:
+        state.write(port, "error", str(ex))
         print("Error:", ex)
         if "login" in str(ex).lower() or "sign" in str(ex).lower():
             print("Run: m365-opencode login   (sign in once in the Edge window)")
         return 1
-    port = args.port or int(cfg.get("port", DEFAULT_PORT))
     try:
         httpd = serve(worker, "127.0.0.1", port, list(models))
     except OSError as ex:
@@ -145,7 +150,9 @@ def cmd_serve(cfg: dict, args) -> int:
               f"or set another \"port\" in bridge.json (and M365_BRIDGE_PORT for m365-opencode).")
         worker.submit(lambda b: b.backend.close()).result(timeout=15)
         worker.stop()
+        state.write(port, "error", f"Cannot open port {port}: {ex}")
         return 1
+    state.write(port, "ready")
     print(f"m365-bridge {VERSION} running: http://127.0.0.1:{port}/v1   (Ctrl+C to stop)")
     print(f"Log: {log.current_path()}")
     try:
