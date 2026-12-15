@@ -2,84 +2,11 @@
 from __future__ import annotations
 
 import re
-from typing import Callable
 
-from .tools import ToolError, Workspace
 
 BLOCK_MARK = '"""'
 _TRAIL = ".,;:!?)]}'\""
 _MENTION = re.compile(r'(?<![\w.@])@(?:"([^"\n]+)"|([^\s"@]+))')
-
-
-def read_block(read_line: Callable[[str], str], first: str) -> str:
-    """`first` is the first line already read. A line of just three double quotes opens a pasted block that
-    runs until another such line; otherwise a trailing backslash continues the message on the next line."""
-    if first.strip() == BLOCK_MARK:
-        lines = []
-        while True:
-            try:
-                line = read_line("… ")
-            except EOFError:
-                break
-            if line.strip() == BLOCK_MARK:
-                break
-            lines.append(line)
-        return "\n".join(lines)
-    lines = []
-    line = first
-    while line.endswith("\\"):
-        lines.append(line[:-1])
-        line = read_line("… ")
-    lines.append(line)
-    return "\n".join(lines)
-
-
-def _read_mention(ws: Workspace, path: str, per_file: int) -> str:
-    try:
-        p = ws.resolve_read(path)
-    except ToolError as ex:
-        raise ValueError(str(ex))
-    if not p.is_file():
-        raise ValueError("file not found")
-    size = p.stat().st_size
-    with open(p, "rb") as f:
-        data = f.read(per_file * 4 + 1)
-    if b"\0" in data[:8192]:
-        raise ValueError("binary file, skipped")
-    lines = 0
-    with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            lines += chunk.count(b"\n")
-    if size and not data.endswith(b"\n") and size <= len(data):
-        lines += 1
-    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")    # a Windows file's CRLF: plain lines
-    if len(text) > per_file or size > len(data):
-        text = text[:per_file] + f"\n(cut: only the first {per_file} characters of the file were sent)"
-    return f"\n--- @{path} ({lines} lines) ---\n{text}\n--- end of @{path} ---\n"
-
-
-def expand_mentions(text: str, ws: Workspace, per_file: int = 20000) -> tuple[str, list[str]]:
-    """Replace each @path (or @"a b.txt") by the file's content. Returns (text, warnings); a token that cannot be
-    read (outside the workspace, missing, binary) is kept unchanged with a warning."""
-    warnings: list[str] = []
-
-    def sub(m: "re.Match[str]") -> str:
-        if m.group(1) is not None:
-            path, rest = m.group(1), ""
-        else:
-            raw = m.group(2)
-            path = raw.rstrip(_TRAIL)
-            rest = raw[len(path):]
-        if not path:
-            return m.group(0)
-        try:
-            block = _read_mention(ws, path, per_file)
-        except (ValueError, OSError) as ex:
-            warnings.append(f"@{path}: {ex}")
-            return m.group(0)
-        return block + rest
-
-    return _MENTION.sub(sub, text), warnings
 
 
 def make_recap(text: str) -> str:

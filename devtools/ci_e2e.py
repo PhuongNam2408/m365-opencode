@@ -97,7 +97,7 @@ def case_edge_probe(oc: str, tmp: Path):
     for mode, extra in (("offscreen", {}), ("headless", {"headless": True})):
         home = tmp / mode
         home.mkdir()
-        (home / "config.json").write_text(json.dumps(dict(extra, startup_report_sec=30)), encoding="utf-8")
+        (home / "bridge.json").write_text(json.dumps(dict(extra, startup_report_sec=30)), encoding="utf-8")
         env = dict(os.environ, M365_HOME=str(home), PYTHONUNBUFFERED="1", PYTHONPATH=str(BRIDGE))
         env.pop("M365_BRIDGE_FAKE_BACKEND", None)
         port = 4170 + len(notes)
@@ -123,7 +123,7 @@ CASES = {"fake_fix": case_fake_fix, "launcher": case_launcher, "edge_probe": cas
 
 
 def main():
-    oc, names = sys.argv[1], sys.argv[2:] or list(CASES)
+    oc, names = str(Path(sys.argv[1]).resolve()), sys.argv[2:] or list(CASES)
     report, bad = ["## Windows end-to-end (fake Copilot)"], 0
     for name in names:
         tmp = Path(tempfile.mkdtemp(prefix=f"e2e_{name}_"))

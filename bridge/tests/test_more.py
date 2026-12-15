@@ -28,25 +28,36 @@ from test_bridge import Stub, TOOLS, SCHEMAS, SYSTEM, block  # noqa: E402
 
 VI = re.compile(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", re.I)
 
-# Modules whose strings can reach the user (console, errors sent to OpenCode, files written for the user).
-USER_MODULES = ["m365_bridge/__main__.py", "m365_bridge/core.py", "m365_bridge/launcher.py", "m365_bridge/server.py",
-                "m365_bridge/protocol.py", "m365_cli/backends/base.py", "m365_cli/backends/edge.py",
-                "m365_cli/backends/fake.py", "m365_cli/inputs.py", "m365_cli/log.py", "m365_cli/paths.py"]
+# Every bridge module can print, log or send text the user may read: all of them are checked, except page_js.py
+# (regexes that match Copilot's own Vietnamese UI). f-string pieces count too (Python 3.12+ tokenizes them apart).
+SKIP = {"m365_cli/backends/page_js.py"}
 # Strings that must stay Vietnamese: they MATCH what Copilot's Vietnamese UI or the model may write, never shown.
-ALLOWED = {("m365_bridge/protocol.py", '"có"')}
+ALLOWED = {("m365_bridge/protocol.py", '"có"'), ("m365_cli/backends/edge.py", '"quá nhiều yêu cầu"')}
+STRING_TOKENS = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", -1)}
+UNACCENTED = re.compile(r"\b(sau|truoc|giay|khong|chua)\b")
+
+
+def user_strings():
+    for path in sorted((BRIDGE / "m365_bridge").rglob("*.py")) + sorted((BRIDGE / "m365_cli").rglob("*.py")):
+        rel = path.relative_to(BRIDGE).as_posix()
+        if rel in SKIP:
+            continue
+        with open(path, "rb") as fh:
+            for tok in tokenize.tokenize(fh.readline):
+                if tok.type in STRING_TOKENS:
+                    yield rel, tok
 
 
 class EnglishOnly(unittest.TestCase):
     def test_no_vietnamese_in_user_visible_strings(self):
-        found = []
-        for rel in USER_MODULES:
-            with open(BRIDGE / rel, "rb") as fh:
-                for tok in tokenize.tokenize(fh.readline):
-                    if tok.type == tokenize.STRING and VI.search(tok.string) and (rel, tok.string) not in ALLOWED:
-                        if rel.endswith("page_js.py"):
-                            continue
-                        found.append(f"{rel}:{tok.start[0]}: {tok.string[:80]}")
+        found = [f"{rel}:{tok.start[0]}: {tok.string[:80]}" for rel, tok in user_strings()
+                 if (VI.search(tok.string) or UNACCENTED.search(tok.string)) and (rel, tok.string) not in ALLOWED]
         self.assertEqual(found, [], "Vietnamese text the user could see:\n" + "\n".join(found))
+
+    def test_scanner_sees_fstrings(self):
+        """The 0.1.1 log line 'opened ... sau 2.4s' was an f-string the first version of the check never saw."""
+        self.assertTrue(any(rel == "m365_cli/backends/edge.py" and "after" in tok.string and "open browser" not in tok.string
+                            for rel, tok in user_strings() if tok.type != tokenize.STRING) or not hasattr(tokenize, "FSTRING_MIDDLE"))
 
     def test_installer_config_and_scripts_are_ascii(self):
         """makensis on Windows reads a BOM-less UTF-8 script as ANSI (garbled installer pages, 1.0 report)."""

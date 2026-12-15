@@ -63,12 +63,16 @@ def is_limit_notice(text: str, patterns) -> bool:
     return any(q in low for q in (_norm_notice(p) for p in patterns if p) if q)
 
 
+# Copilot's own throttle notices (its English and Vietnamese UI): matched, never shown.
+THROTTLE_MARKERS = ("volume of requests", "too many requests", "temporarily unable to respond",
+                    "quá nhiều yêu cầu")
+
+
 def _is_ui_notice(text: str, patterns) -> bool:
     """A short card in Copilot's own words (a quota or throttle notice): its text may go to the INFO log. Anything
     else may be the model's reply (only its size is logged)."""
     if len(text) > 600 or "[[TOOL" in text:
         return False
-    from ..agent import THROTTLE_MARKERS
     return is_limit_notice(text, patterns) or is_limit_notice(text, THROTTLE_MARKERS)
 
 
@@ -162,7 +166,7 @@ class EdgeBackend(Backend):
         self.ctx.add_init_script(js.CLIPBOARD_HOOK)
         self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
         _log.info(f"open browser {self.channel} (headless={self.headless}, window={self.window}, "
-                  f"profile {self.profile_dir}) sau {time.time() - t0:.1f}s")
+                  f"profile {self.profile_dir}) after {time.time() - t0:.1f}s")
 
     def spawn_child(self) -> "EdgeBackend":
         """A new tab in the same browser context (same login), opened on a new chat with the parent's
