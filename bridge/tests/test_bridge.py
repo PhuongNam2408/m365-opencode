@@ -306,6 +306,29 @@ class BridgeTests(unittest.TestCase):
         be = Stub(["Đã tạo 2 file: calc.py và test_calc.py.", read])
         self.assertEqual([c.name for c in Bridge(be).complete(self.first("tạo class")).calls], ["read"])
 
+    def test_shown_change_without_tools_gets_applied(self):
+        """16/12 r11 e17 (Auto, after a bridge restart): the fixed function shown in a code block, no tool."""
+        edit = block("[[TOOL edit]]\npath: calc.py\n[[ARG oldString]]\n····return a - b\n[[ARG newString]]\n"
+                     "····return a + b\n[[END]]")
+        shown = "```\ndef add(a, b):\n    return a + b\n```\nOnly change needed: replace return a - b with return a + b."
+        be = Stub([shown, edit])
+        r = Bridge(be).complete(self.first("Now fix the add function in calc.py"))
+        self.assertEqual([c.name for c in r.calls], ["edit"])
+        self.assertIn("did not make it", be.sent[1])
+
+    def test_explanation_for_a_question_is_kept(self):
+        be = Stub(["```\ndef add(a, b): ...\n```\nadd returns a - b."])
+        r = Bridge(be).complete(self.first("What does add in calc.py return?"))
+        self.assertTrue(r.text.endswith("add returns a - b."))
+        self.assertEqual(len(be.sent), 1)
+
+    def test_change_ask_words(self):
+        for ask in ("Now fix the add function in calc.py", "In calc.py fix add and add sub(a, b).",
+                    "Add div(a, b) to calc.py", "Then add a test", "Sửa hàm add trong calc.py"):
+            self.assertTrue(P.CHANGE_ASK.search(ask), ask)
+        for ask in ("What does add in calc.py return?", "List the functions in calc.py", "Summarise the session"):
+            self.assertFalse(P.CHANGE_ASK.search(ask), ask)
+
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])
         br = Bridge(be)

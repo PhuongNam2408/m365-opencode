@@ -404,3 +404,17 @@ NUDGE_NOT_DONE = ("No tool was run for this request, so nothing was created or c
 
 def claims_done_without_tools(reply: str) -> bool:
     return "[[TOOL" not in reply and bool(CLAIMS_DONE.search(reply))
+
+
+# The user asked for a change and the reply only shows or describes it (code block, "replace X with Y") with no
+# tool block (Auto after a bridge restart, 16/12 r11 e17).
+CHANGE_ASK = re.compile(r"\b(fix|change|create|edit|rewrite|rename|append|update|replace|remove|delete|write|"
+                        r"refactor|implement|insert)\b|(?:^|[.!?\n]\s*|\b(?:and|then|please|now|also)\s+)add\b|"
+                        r"\b(sửa|thêm|tạo|đổi|xóa|xoá|viết|ghi)\b", re.I)
+SHOWS_CHANGE = re.compile(r"```|\breplace\b|\bchange\b .* \bto\b|\bthay\b", re.I | re.S)
+NUDGE_APPLY = ("You showed or described the change but did not make it. Apply it now on the user's computer "
+               "with tool blocks (edit or write; format above).")
+
+
+def describes_change_only(reply: str, ask: str) -> bool:
+    return "[[TOOL" not in reply and bool(CHANGE_ASK.search(ask or "")) and bool(SHOWS_CHANGE.search(reply))

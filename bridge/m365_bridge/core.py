@@ -160,6 +160,10 @@ class Bridge:
                         # summary of real earlier changes is fine: 15/12 r7 e03)
                         _log.warning("reply claims a change but no tool ran; asking Copilot to do it")
                         fix = P.NUDGE_NOT_DONE
+                    elif tools and _retry == 0 and rest and rest[-1].get("role") == "user" \
+                            and P.describes_change_only(reply, P._content(rest[-1].get("content"))):
+                        _log.warning("reply shows the change instead of making it; asking Copilot to apply it")
+                        fix = P.NUDGE_APPLY
                     else:
                         break
                     reply = self._send(fix, "")
