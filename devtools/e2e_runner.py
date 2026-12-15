@@ -93,9 +93,22 @@ def job_build(job: dict, out: Path) -> dict:
                  job["id"], job.get("timeout_min", 20), log, REPO, dict(os.environ))
     if rc != 0:
         return {"rc": rc, "error": f"build rc = {rc}"}
-    ver = subprocess.run([str(EXE), "--bridge-version"], capture_output=True, text=True, timeout=60)
-    return {"rc": ver.returncode, "version": ver.stdout.strip(),
-            "error": None if ver.returncode == 0 else f"m365.exe does not run: {ver.stderr[-500:]}"}
+    shutil.copy2(REPO / "packaging" / "m365-opencode.cmd", EXE.parent)      # next to m365.exe, as installed
+    env = dict(os.environ, PATH=str(OPENCODE) + os.pathsep + os.environ.get("PATH", ""))
+
+    def says(*cmd) -> str:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, env=env)
+        return f"rc={r.returncode}\n{r.stdout}{r.stderr}"
+    version = says(str(EXE), "--bridge-version")
+    alias = says("cmd", "/c", str(EXE.parent / "m365-opencode.cmd"), "--bridge-version")
+    helps, serve = says(str(EXE), "--help"), says(str(EXE), "bridge", "--help")
+    (out / "smoke.log").write_text("\n\n".join((version, alias, helps, serve)), encoding="utf-8")
+    bad = [name for name, ok in (
+        ("--bridge-version", version.startswith("rc=0")), ("m365-opencode alias", alias == version),
+        ("--help (ours)", "m365 bridge" in helps), ("--help (OpenCode's)", "SUBCOMMANDS" in helps.upper()
+                                                    or "COMMANDS" in helps.upper()),
+        ("bridge --help", serve.startswith("rc=0") and "--port" in serve)) if not ok]
+    return {"rc": 0, "version": version.split("\n")[1].strip(), "error": f"m365.exe: {', '.join(bad)} failed" if bad else None}
 
 
 def job_unit_tests(job: dict, out: Path) -> dict:

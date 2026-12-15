@@ -117,8 +117,10 @@ class SelfContained(unittest.TestCase):
     def test_nothing_refers_to_the_old_tool(self):
         """This project stands alone: no import, link or path of the retired m365-cli."""
         old = re.compile(r"m365[-_]cli|M365_CLI|Copilot_CLI_DIY", re.I)
+        # e2e_local.json: one PC's own test settings, never in git
         files = [p for d in ("bridge", "config", "devtools", "packaging", "scripts", "testplans", ".github")
-                 for p in (REPO / d).rglob("*") if p.is_file() and p.suffix != ".pyc"] + [REPO / "README.md"]
+                 for p in (REPO / d).rglob("*") if p.is_file() and p.suffix != ".pyc"
+                 and p.name != "e2e_local.json"] + [REPO / "README.md"]
         hits = [f"{p.relative_to(REPO)}:{i}" for p in files if p != Path(__file__).resolve()
                 for i, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1)
                 if old.search(line) and "releases up to 0.1.2" not in line]
