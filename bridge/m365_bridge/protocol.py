@@ -421,7 +421,9 @@ NO_ACCESS = re.compile(r"(isn't|is not|not) (accessible|available)|can(no|')t (a
                        r"(don't|do not) have (access|the ability)|unable to (access|edit|modify|read)|"
                        r"(provide|share|paste|upload|send) (me )?(the )?(contents?|text) of|"
                        r"(provide|share|paste|upload) (me )?(the|these|those|that|this) files?\b|"
-                       r"\bsandbox\b|execution environment|môi trường", re.I)
+                       r"\bsandbox\b|execution environment|môi trường|"
+                       r"\bneed to (inspect|read|see|open|check|view|look at)\b|has(n't| not) been (read|opened)|"
+                       r"can(no|')t verify|(provide|share|paste|upload|send) (me )?[\w./\\-]+\.\w{1,6}\b", re.I)
 NUDGE_TOOLS = ("You do have access to the files: this harness runs your tool blocks on the user's computer. "
                "Your own sandbox or code interpreter is NOT the user's computer. "
                "Do the request now with tool blocks (format above); do not describe the change instead.")
@@ -448,8 +450,8 @@ CHANGE_ASK = re.compile(r"\b(fix|change|create|edit|rewrite|rename|append|update
                         r"refactor|implement|insert)\b|(?:^|[.!?\n]\s*|\b(?:and|then|please|now|also)\s+)add\b|"
                         r"\b(sửa|thêm|tạo|đổi|xóa|xoá|viết|ghi)\b", re.I)
 SHOWS_CHANGE = re.compile(r"```|\breplace\b|\bchange\b .* \bto\b|\bthay\b", re.I | re.S)
-NUDGE_APPLY = ("You did not make the change the user asked for: no tool block was in your reply. Read the files you "
-               "need and apply the change now on the user's computer with tool blocks (read, edit, write; format above).")
+NUDGE_APPLY = ("You did not do what the user asked: no tool block was in your reply, so nothing was read or changed. "
+               "Use the tools now (read, grep, edit, write, ...; format above) on the user's computer.")
 
 
 def describes_change_only(reply: str, ask: str) -> bool:

@@ -314,7 +314,7 @@ class BridgeTests(unittest.TestCase):
         be = Stub([shown, edit])
         r = Bridge(be).complete(self.first("Now fix the add function in calc.py"))
         self.assertEqual([c.name for c in r.calls], ["edit"])
-        self.assertIn("You did not make the change", be.sent[1])
+        self.assertIn("You did not do what the user asked", be.sent[1])
 
     def test_explanation_for_a_question_is_kept(self):
         be = Stub(["```\ndef add(a, b): ...\n```\nadd returns a - b."])
@@ -362,6 +362,14 @@ class BridgeTests(unittest.TestCase):
         be = Stub(["Change return a - b to return a + b."])
         r = Bridge(be).complete(self.first("How do I fix add in calc.py?"))
         self.assertEqual(len(be.sent), 1)
+
+    def test_saying_it_needs_to_read_gets_a_nudge(self):
+        """16/12 r15 e16 (Auto): 'I need to inspect the complete devices.py ... hasn't been read ... can't verify'."""
+        read = block("[[TOOL read]]\npath: devices.py\n[[END]]")
+        be = Stub(["To answer accurately, I need to inspect the complete devices.py file. The file hasn't been read "
+                   "in this conversation, so I can't verify either name yet.", read])
+        r = Bridge(be).complete(self.first("Read ALL of devices.py and tell me the name on its last line"))
+        self.assertEqual([c.name for c in r.calls], ["read"])
 
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])
