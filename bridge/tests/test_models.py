@@ -145,6 +145,49 @@ class AccountsWithoutModels(unittest.TestCase):
         self.assertEqual(menu.calls.count("opus  5.5"), 0)
 
 
+class UsedUpQuota(unittest.TestCase):
+    """15/12 r4: GPT-6.2 Sol used up for the day -> new chat -> default model fails -> GPT-6.2 Sol again -> notice,
+    for 11 minutes (OpenCode retried 9 times). A used-up model must be skipped until midnight."""
+    NOTICE = ("You've used today's GPT 6.2 Sol access. You are now using Auto. "
+              "GPT 6.2 Sol will be available again tomorrow.")
+
+    def real_sel_backend(self, menu, model="Sonnet 5.5", fallbacks=("GPT-6.2 Sol", "Auto")):
+        import json
+        sel = json.loads((BRIDGE / "selectors.json").read_text(encoding="utf-8"))
+        be = edge.EdgeBackend("https://x", "p", True, "", model=model, fallback_models=list(fallbacks), _sel=sel)
+        be.page = menu
+        be.debug_dir = ""
+        return be
+
+    def test_notice_marks_the_model_and_new_chats_skip_it(self):
+        menu = Menu(offered=["GPT-6.2 Sol", "Auto"])          # no Sonnet on this account
+        be = self.real_sel_backend(menu)
+        self.assertEqual(new_chat(be, "Sonnet 5.5"), "GPT-6.2 Sol")
+        with self.assertRaises(ModelLimitError):
+            be._notice_reply(self.NOTICE)
+        before = len(menu.calls)
+        self.assertEqual(new_chat(be, "Sonnet 5.5"), "Auto")  # the default again, as the bridge does
+        self.assertNotIn("GPT-6.2 Sol", menu.calls[before:])
+        self.assertEqual(new_chat(be, "GPT-6.2 Sol"), "Auto")  # asked by name: still skipped today
+
+    def test_notice_spelling_differs_from_the_menu(self):
+        be = self.real_sel_backend(Menu(offered=["Auto"]))
+        be.current_model = ""
+        with self.assertRaises(ModelLimitError):
+            be._notice_reply(self.NOTICE)
+        self.assertTrue(be._is_exhausted("GPT-6.2 Sol"))
+        self.assertTrue(be._is_exhausted("gpt 6.2 sol"))
+        self.assertFalse(be._is_exhausted("Auto"))
+
+    def test_used_up_until_midnight_only(self):
+        be = self.real_sel_backend(Menu(offered=["GPT-6.2 Sol", "Auto"]))
+        be._mark_exhausted("GPT-6.2 Sol")
+        import time
+        self.assertGreater(be.exhausted[edge._key("GPT-6.2 Sol")], time.time())
+        be.exhausted[edge._key("GPT-6.2 Sol")] = time.time() - 1      # the next day
+        self.assertEqual(new_chat(be, "GPT-6.2 Sol"), "GPT-6.2 Sol")
+
+
 class BridgeOnSuchAccounts(unittest.TestCase):
     def req(self, model, text="hi"):
         return {"model": model, "messages": [SYSTEM, {"role": "user", "content": text}]}

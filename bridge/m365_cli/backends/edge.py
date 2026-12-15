@@ -72,6 +72,11 @@ NO_PICKER_AFTER = 2      # 'no model picker' this many times in a row: the accou
 LOGIN_STILL_SEC = 12     # a sign-in page unchanged this long, with nothing to click: the user must sign in
 
 
+def _key(name: str) -> str:
+    """'GPT-6.2 Sol', 'GPT 6.2 Sol', 'gpt6.2sol' -> one key (menu names and notices spell models differently)."""
+    return re.sub(r"[\s\-_]+", "", (name or "").lower())
+
+
 def _norm(name: str) -> str:
     return " ".join((name or "").split()).lower()
 
@@ -127,6 +132,7 @@ class EdgeBackend(Backend):
         # model names not in the menu, and whether the page has no model picker at all (2 misses in a row).
         self.missing_models: set[str] = set()
         self.no_picker_misses = 0
+        self.exhausted: dict[str, float] = {}     # model key -> time until which its quota is used up
         self.account = account
         self.channel = channel
         self.window = window
@@ -192,6 +198,7 @@ class EdgeBackend(Backend):
         child._chain_pos = self._chain_pos
         child.missing_models = self.missing_models          # shared: the same account
         child.no_picker_misses = self.no_picker_misses
+        child.exhausted = self.exhausted
         child.debug_dir = self.debug_dir
         child._owns_browser = False
         child.ctx = self.ctx
@@ -506,6 +513,8 @@ class EdgeBackend(Backend):
         menu lacks, or a page with no picker (seen twice), fails at once: the picker wait is 15 s per try."""
         if self.no_picker_misses >= NO_PICKER_AFTER:
             raise BackendError(f"Could not select model '{name}': this account's Copilot has no model picker.")
+        if self._is_exhausted(name):
+            raise _ModelDisabled(f"Model '{name}' is used up for today.")
         if _norm(name) in self.missing_models:
             raise BackendError(f"Could not select model '{name}': not offered to this account.")
         res = self.page.evaluate(js.SELECT_MODEL_JS, name)
@@ -686,10 +695,29 @@ class EdgeBackend(Backend):
             if is_limit_notice(notice, self.sel.get("limit_patterns", [])):
                 _log.info("notice: model quota used up" + (" (Copilot moved to Auto)"
                                                          if "now using auto" in _norm_notice(notice) else ""))
+                self._mark_exhausted(self.current_model or self.model, notice)
                 err = ModelLimitError("Model quota used up: " + notice.strip()[:200])
                 err.auto_switched = "now using auto" in _norm_notice(notice)
                 raise err
         return notice
+
+    def _mark_exhausted(self, name: str, notice: str = "") -> None:
+        """A model whose quota is used up is skipped until local midnight (Copilot: "available again tomorrow"),
+        so a new chat never selects it again (15/12: new chat -> default model -> used-up model -> notice, forever)."""
+        names = {name} if name else set()
+        m = re.search(r"used today's (.+?) access", notice or "", re.I)
+        if m:
+            names.add(m.group(1))
+        now = time.localtime()
+        until = time.mktime((now.tm_year, now.tm_mon, now.tm_mday + 1, 0, 1, 0, 0, 0, -1))
+        for n in names:
+            if _key(n) and _key(n) != "auto":
+                self.exhausted[_key(n)] = until
+                _log.info(f"model '{n}' used up until midnight: skipped for new chats")
+
+    def _is_exhausted(self, name: str) -> bool:
+        until = self.exhausted.get(_key(name))
+        return bool(until and time.time() < until)
 
     def _state(self):
         try:

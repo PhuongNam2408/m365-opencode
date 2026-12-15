@@ -15,6 +15,9 @@ def check(case, d: Path):
     ch = case.get("checks", {})
     if res.get("error") and not ch.get("expect_error"):
         errs.append(f"job error: {res['error']}")
+    slow = [t for t in (res.get("turn_secs") or []) if t > ch.get("max_turn_secs", 240)]
+    if slow:
+        errs.append(f"turn too slow: {slow} s (limit {ch.get('max_turn_secs', 240)} s per turn)")
     if ch.get("max_secs") and (res.get("secs") or 0) > ch["max_secs"]:
         errs.append(f"took {res.get('secs')} s (> {ch['max_secs']} s)")
     log = ANSI.sub("", (d / "opencode.log").read_text(encoding="utf-8", errors="replace")) if (d / "opencode.log").exists() else ""

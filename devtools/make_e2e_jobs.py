@@ -28,6 +28,7 @@ for i, c in enumerate(plan["cases"], 1):
             job[k] = job[k].replace("{python}", plan["python"])
     if "prompts" in job:
         job["prompts"] = [p.replace("{python}", plan["python"]) for p in job["prompts"]]
-    job.setdefault("timeout_min", 25)
+    # a hang must not cost 25 minutes: 5 minutes per turn, then the daemon kills the job (verify fails it)
+    job.setdefault("timeout_min", 5 * len(job.get("prompts") or [1]))
     (out / f"q{i:02d}_{job['id']}.json").write_text(json.dumps(job, ensure_ascii=False, indent=1), encoding="utf-8")
     print(job["id"])
