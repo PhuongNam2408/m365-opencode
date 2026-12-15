@@ -29,6 +29,9 @@ def check(case, d: Path):
     for n in ch.get("bridge_log_contains", []):
         if n not in blog:
             errs.append(f"bridge log lacks {n!r}")
+    anyof = ch.get("bridge_log_any_of")
+    if anyof and not any(n in blog for n in anyof):
+        errs.append(f"bridge log has none of {anyof}")
     for n in ch.get("bridge_log_not_contains", []):
         if n in blog:
             errs.append(f"bridge log has {n!r}")

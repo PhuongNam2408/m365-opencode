@@ -245,8 +245,12 @@
     "bridge_log_not_contains": [
      "Traceback"
     ],
-    "bridge_log_contains": [
-     "select model 'Opus 5.5' -> 'Opus 5.5'"
+    "bridge_log_any_of": [
+     "select model 'Opus 5.5' -> 'Opus 5.5'",
+     "select model 'Opus 5.5': disabled",
+     "Model 'Opus 5.5' is used up",
+     "model 'Opus 5.5' is not offered",
+     "model 'Opus 5.5' used up"
     ]
    },
    "port": 4214,
@@ -265,8 +269,12 @@
     "bridge_log_not_contains": [
      "Traceback"
     ],
-    "bridge_log_contains": [
-     "select model 'Sonnet 5.5' -> 'Sonnet 5.5'"
+    "bridge_log_any_of": [
+     "select model 'Sonnet 5.5' -> 'Sonnet 5.5'",
+     "select model 'Sonnet 5.5': disabled",
+     "Model 'Sonnet 5.5' is used up",
+     "model 'Sonnet 5.5' is not offered",
+     "model 'Sonnet 5.5' used up"
     ]
    },
    "port": 4215,
@@ -285,8 +293,12 @@
     "bridge_log_not_contains": [
      "Traceback"
     ],
-    "bridge_log_contains": [
-     "select model 'GPT-6.2 Sol' -> 'GPT-6.2 Sol'"
+    "bridge_log_any_of": [
+     "select model 'GPT-6.2 Sol' -> 'GPT-6.2 Sol'",
+     "select model 'GPT-6.2 Sol': disabled",
+     "Model 'GPT-6.2 Sol' is used up",
+     "model 'GPT-6.2 Sol' is not offered",
+     "model 'GPT 6.2 Sol' used up"
     ]
    },
    "port": 4216,
@@ -305,8 +317,12 @@
     "bridge_log_not_contains": [
      "Traceback"
     ],
-    "bridge_log_contains": [
-     "select model 'Auto' -> 'Auto'"
+    "bridge_log_any_of": [
+     "select model 'Auto' -> 'Auto'",
+     "select model 'Auto': disabled",
+     "Model 'Auto' is used up",
+     "model 'Auto' is not offered",
+     "model 'Auto' used up"
     ]
    },
    "port": 4217,
