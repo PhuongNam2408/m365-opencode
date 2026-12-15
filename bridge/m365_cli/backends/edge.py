@@ -68,7 +68,12 @@ THROTTLE_MARKERS = ("volume of requests", "too many requests", "temporarily unab
                     "quá nhiều yêu cầu")
 
 
+NO_PICKER_AFTER = 2      # 'no model picker' this many times in a row: the account has none
 LOGIN_STILL_SEC = 12     # a sign-in page unchanged this long, with nothing to click: the user must sign in
+
+
+def _norm(name: str) -> str:
+    return " ".join((name or "").split()).lower()
 
 
 def _is_ui_notice(text: str, patterns) -> bool:
@@ -118,6 +123,10 @@ class EdgeBackend(Backend):
             # stayed on the used-up model and every message got the same quota notice).
             self._chain.append("Auto")
         self._chain_pos = 0
+        # What this account's picker lacks, learnt once per run so a new chat does not wait for it again:
+        # model names not in the menu, and whether the page has no model picker at all (2 misses in a row).
+        self.missing_models: set[str] = set()
+        self.no_picker_misses = 0
         self.account = account
         self.channel = channel
         self.window = window
@@ -181,6 +190,8 @@ class EdgeBackend(Backend):
                             self.open_chat_wait, _sel=self.sel)
         child._chain = list(self._chain)
         child._chain_pos = self._chain_pos
+        child.missing_models = self.missing_models          # shared: the same account
+        child.no_picker_misses = self.no_picker_misses
         child.debug_dir = self.debug_dir
         child._owns_browser = False
         child.ctx = self.ctx
@@ -381,6 +392,8 @@ class EdgeBackend(Backend):
         self.model_warning = None
         if self.model:
             wanted = self.model
+            # the fallbacks follow the wanted model in the chain (or start the chain when it is not in it)
+            self._chain_pos = self._chain.index(wanted) if wanted in self._chain else -1
             wanted_disabled = False
             why = lambda: ("is disabled" if wanted_disabled else "could not be selected")
             while True:
@@ -489,8 +502,23 @@ class EdgeBackend(Backend):
         return None
 
     def set_model(self, name: str) -> str:
-        """Select a model by its menu name (e.g. 'Opus 5.5'). Returns the model now active."""
+        """Select a model by its menu name (e.g. 'Opus 5.5'). Returns the model now active. A model this account's
+        menu lacks, or a page with no picker (seen twice), fails at once: the picker wait is 15 s per try."""
+        if self.no_picker_misses >= NO_PICKER_AFTER:
+            raise BackendError(f"Could not select model '{name}': this account's Copilot has no model picker.")
+        if _norm(name) in self.missing_models:
+            raise BackendError(f"Could not select model '{name}': not offered to this account.")
         res = self.page.evaluate(js.SELECT_MODEL_JS, name)
+        if res and res.get("error") == "no model selector button":
+            self.no_picker_misses += 1
+            if self.no_picker_misses == NO_PICKER_AFTER:
+                _log.warning("model: no model picker on this page (twice): using Copilot's default model from now on")
+        elif res:
+            self.no_picker_misses = 0
+            offered = [_norm(a) for a in (res.get("available") or [])]
+            if not res.get("ok") and offered and _norm(name) not in offered:
+                self.missing_models.add(_norm(name))
+                _log.info(f"model '{name}' is not offered to this account (menu: {', '.join(res['available'])})")
         if res and res.get("error") == "disabled":
             _log.info(f"select model '{name}': disabled")
             raise _ModelDisabled(f"Model '{name}' is disabled.")

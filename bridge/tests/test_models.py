@@ -1,0 +1,152 @@
+"""Accounts whose Copilot lacks some or all of Auto / GPT / Sonnet / Opus, or has no model picker at all.
+Each new chat re-selects the model, and the picker script waits up to 15 s for the picker: what an account lacks
+must be learnt once, the fallback chain must still find what it has, and requests must still be answered."""
+import sys
+import unittest
+from pathlib import Path
+
+BRIDGE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BRIDGE))
+
+from m365_cli.backends import edge  # noqa: E402
+from m365_cli.backends.base import BackendError, ModelLimitError  # noqa: E402
+from m365_bridge.core import Bridge  # noqa: E402
+from m365_bridge.__main__ import DEFAULT_MODELS  # noqa: E402
+
+from test_bridge import Stub, SYSTEM  # noqa: E402
+
+CHAIN = ["Sonnet 5.5", "GPT-6.2 Sol", "Auto"]
+
+
+class Menu:
+    """The picker of one account, as SELECT_MODEL_JS reports it."""
+
+    def __init__(self, offered=None, disabled=(), no_picker_times=None):
+        self.offered = offered            # None: the page has no model picker
+        self.disabled = set(disabled)
+        self.no_picker_times = no_picker_times   # a picker that shows up only after this many tries
+        self.calls = []
+
+    def evaluate(self, _script, name):
+        self.calls.append(name)
+        if self.offered is None or (self.no_picker_times is not None and len(self.calls) <= self.no_picker_times):
+            return {"ok": False, "error": "no model selector button", "buttons": []}
+        if name not in self.offered:
+            return {"ok": False, "error": "model not found", "available": list(self.offered)}
+        if name in self.disabled:
+            return {"ok": False, "error": "disabled", "model": self.offered[0]}
+        return {"ok": True, "model": name, "changed": True}
+
+
+def backend(menu, model="Opus 5.5", fallbacks=CHAIN):
+    be = edge.EdgeBackend("https://x", "p", True, "", model=model, fallback_models=list(fallbacks), _sel={})
+    be.page = menu
+    be.debug_dir = ""
+    return be
+
+
+def new_chat(be, model):
+    """What the bridge does for a new conversation: set the wanted model, then (re)select it."""
+    be.model = model
+    be._select_configured_model()
+    return be.current_model
+
+
+class AccountsWithoutModels(unittest.TestCase):
+    def test_no_model_picker_at_all(self):
+        menu = Menu(offered=None)
+        be = backend(menu)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "")
+        self.assertIn("default model", be.model_warning)
+        self.assertEqual(len(menu.calls), edge.NO_PICKER_AFTER)      # 2 waits of 15 s, not 4
+        for m in ("Opus 5.5", "GPT-6.2 Sol", "Auto"):                 # later chats: no wait at all
+            self.assertEqual(new_chat(be, m), "")
+        self.assertEqual(len(menu.calls), edge.NO_PICKER_AFTER)
+
+    def test_menu_has_none_of_auto_gpt_sonnet_opus(self):
+        menu = Menu(offered=["Quick response", "Think deeper"])
+        be = backend(menu)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "")
+        self.assertIn("default model", be.model_warning)
+        first = len(menu.calls)
+        self.assertEqual(first, 4)                                   # each name tried once
+        new_chat(be, "Sonnet 5.5")
+        new_chat(be, "Auto")
+        self.assertEqual(len(menu.calls), first)                     # all known missing: no more tries
+
+    def test_no_auto_no_opus_but_sonnet(self):
+        menu = Menu(offered=["Sonnet 5.5", "Quick response"])
+        be = backend(menu)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "Sonnet 5.5")
+        self.assertIn("Opus 5.5 could not be selected; using Sonnet 5.5", be.model_warning)
+        # second chat asking Opus again: Opus is skipped at once and Sonnet is still found (not skipped)
+        before = len(menu.calls)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "Sonnet 5.5")
+        self.assertEqual(menu.calls[before:], ["Sonnet 5.5"])
+
+    def test_only_auto(self):
+        menu = Menu(offered=["Auto"])
+        self.assertEqual(new_chat(backend(menu), "Opus 5.5"), "Auto")
+
+    def test_only_gpt(self):
+        menu = Menu(offered=["GPT-6.2 Sol"])
+        be = backend(menu)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "GPT-6.2 Sol")
+        self.assertEqual(new_chat(be, "GPT-6.2 Sol"), "GPT-6.2 Sol")
+
+    def test_model_outside_the_chain_falls_back_to_the_chain_start(self):
+        menu = Menu(offered=["Sonnet 5.5"])
+        be = backend(menu, model="Sonnet 5.5", fallbacks=["Auto"])
+        self.assertEqual(new_chat(be, "Opus 5.5"), "Sonnet 5.5")
+
+    def test_configured_default_model_means_copilots_default(self):
+        """model "" (the 'copilot' id): a failed request for Opus ends on Copilot's own default, no more tries."""
+        menu = Menu(offered=["Sonnet 5.5"])
+        be = backend(menu, model="", fallbacks=CHAIN)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "")
+        self.assertEqual(menu.calls, ["Opus 5.5"])
+
+    def test_disabled_model_is_tried_again_next_chat(self):
+        """Disabled = quota used up for now: not remembered as missing."""
+        menu = Menu(offered=["Opus 5.5", "Sonnet 5.5"], disabled={"Opus 5.5"})
+        be = backend(menu)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "Sonnet 5.5")
+        self.assertIn("is disabled", be.model_warning)
+        menu.disabled.clear()
+        self.assertEqual(new_chat(be, "Opus 5.5"), "Opus 5.5")
+
+    def test_picker_slow_once_is_not_taken_for_no_picker(self):
+        menu = Menu(offered=["Opus 5.5", "Sonnet 5.5"], no_picker_times=1)
+        be = backend(menu)
+        self.assertEqual(new_chat(be, "Opus 5.5"), "Sonnet 5.5")     # 1st try: picker not there yet
+        self.assertEqual(new_chat(be, "Opus 5.5"), "Opus 5.5")       # still selectable afterwards
+
+    def test_names_match_ignoring_case_and_spaces(self):
+        menu = Menu(offered=["Quick response"])
+        be = backend(menu)
+        new_chat(be, "Opus 5.5")
+        self.assertRaises(BackendError, be.set_model, "opus  5.5")   # known missing, no new wait
+        self.assertEqual(menu.calls.count("opus  5.5"), 0)
+
+
+class BridgeOnSuchAccounts(unittest.TestCase):
+    def req(self, model, text="hi"):
+        return {"model": model, "messages": [SYSTEM, {"role": "user", "content": text}]}
+
+    def test_every_opencode_model_id_is_answered(self):
+        """copilot / opus / sonnet / gpt / auto all work even if the account has none of them (default model)."""
+        be = Stub([f"answer {i}" for i in range(len(DEFAULT_MODELS))])
+        br = Bridge(be, DEFAULT_MODELS)
+        for i, mid in enumerate(DEFAULT_MODELS):
+            self.assertEqual(br.complete(self.req(mid, f"q{i}")).text, f"answer {i}")
+
+    def test_quota_with_nothing_left_is_a_clear_error(self):
+        be = Stub([ModelLimitError("You've reached your limit for Opus.")])
+        be.use_next_model = lambda: None
+        with self.assertRaises(BackendError) as cm:
+            Bridge(be, DEFAULT_MODELS).complete(self.req("opus"))
+        self.assertIn("limit", str(cm.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()
