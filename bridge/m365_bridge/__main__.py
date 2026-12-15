@@ -117,7 +117,22 @@ def cmd_serve(cfg: dict, args) -> int:
     return 0
 
 
+def _utf8_output() -> None:
+    """Vietnamese text must never crash a print: output to a pipe or file on Windows gets the ANSI code page (cp1252
+    on the GitHub runner, 10/12: --help died with UnicodeEncodeError). Pipes and files get UTF-8; a console keeps its
+    own encoding, with unknown characters replaced."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            elif (stream.encoding or "").replace("-", "").lower() != "utf8":
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv=None) -> int:
+    _utf8_output()
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] not in ("serve", "login", "-h", "--help", "--bridge-version"):
         from .launcher import launch

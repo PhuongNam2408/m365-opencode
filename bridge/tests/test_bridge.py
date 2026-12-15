@@ -225,6 +225,20 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(be.chats, 0)
 
 
+class CliTests(unittest.TestCase):
+    def test_help_survives_a_non_utf8_pipe(self):
+        """GitHub's Windows runner pipes output as cp1252: the Vietnamese --help must still print."""
+        import subprocess
+        env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        for args in (["serve", "--help"], ["--bridge-version"]):
+            r = subprocess.run([sys.executable, "-m", "m365_bridge"] + args, capture_output=True, env=env,
+                               cwd=str(Path(__file__).resolve().parent.parent), timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        self.assertIn("cửa sổ Edge".encode("utf-8"), subprocess.run(
+            [sys.executable, "-m", "m365_bridge", "serve", "--help"], capture_output=True, env=env,
+            cwd=str(Path(__file__).resolve().parent.parent), timeout=60).stdout)
+
+
 class ServerTests(unittest.TestCase):
     def setUp(self):
         self.be = Stub([block("[[TOOL read]]\npath: a.py\n[[END]]"), "Xong rồi."])
