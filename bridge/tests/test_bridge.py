@@ -329,6 +329,27 @@ class BridgeTests(unittest.TestCase):
         for ask in ("What does add in calc.py return?", "List the functions in calc.py", "Summarise the session"):
             self.assertFalse(P.CHANGE_ASK.search(ask), ask)
 
+    def test_long_file_read_is_cut_contiguously_with_the_next_offset(self):
+        """16/12 r12 e16: head + tail of a 500-line read made the model think it had read to the tail's last line."""
+        body = [f"{n}: METER_{n:04d} = {{'baud': 19200, 'obis': '1.0.20.8.0', 'slot': 25}}" for n in range(3223, 3723)]
+        text = "\n".join(["Read file devices.py, lines 3223-3722"] + body +
+                         ["[Output truncated. Continue reading with offset: 3723]"])
+        out = P.cut_result(text, 12000)
+        self.assertLessEqual(len(out), 12000)
+        lines = out.split("\n")
+        last = int(lines[-2].split(":")[0])
+        self.assertTrue(lines[0].startswith("Read file devices.py, lines 3223-"))
+        self.assertIn(f"lines 3223-{last}", lines[0])
+        self.assertIn(f"Continue reading with offset: {last + 1}", lines[-1])
+        self.assertNotIn("3722:", out)                       # no tail
+        self.assertNotIn("offset: 3723]", out)               # OpenCode's own note (past the cut) dropped
+        nums = [int(l.split(":")[0]) for l in lines[1:-1]]
+        self.assertEqual(nums, list(range(3223, last + 1)))   # contiguous
+
+    def test_other_long_results_keep_head_and_tail(self):
+        out = P.cut_result("x" * 30000, 12000)
+        self.assertIn("characters cut from the middle", out)
+
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])
         br = Bridge(be)

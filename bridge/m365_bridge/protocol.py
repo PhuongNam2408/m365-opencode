@@ -281,10 +281,46 @@ def cut_result(text: str, cap: int = 0) -> str:
     cap = cap or RESULT_CAP
     if len(text) <= cap:
         return text
+    page = _cut_file_page(text, cap)
+    if page is not None:
+        return page
     head, tail = text[:cap * 3 // 4], text[-(cap // 6):]
     cut = len(text) - len(head) - len(tail)
     return (f"{head}\n… [bridge: {cut} characters cut from the middle of this result ({len(text)} in all); "
             f"read narrower parts (offset/limit, a more specific pattern) if you need them] …\n{tail}")
+
+
+_READ_HEAD = re.compile(r"^Read file (?P<path>.+), lines (?P<a>\d+)-(?P<b>\d+)(?P<rest>.*)$")
+_NUMBERED = re.compile(r"^(\d+): ")
+
+
+def _cut_file_page(text: str, cap: int):
+    """OpenCode's read result ("Read file p, lines A-B" + "N: line" ... + an optional continue note), too long:
+    keep the lines from A on that fit, contiguous, and say exactly where to go on. No tail: a tail with the last
+    lines and OpenCode's 'Continue with offset' made the model believe it had read up to there (16/12 r12 e16)."""
+    lines = text.split("\n")
+    m = _READ_HEAD.match(lines[0])
+    if not m or len(lines) < 3 or not _NUMBERED.match(lines[1]):
+        return None
+    kept, size, last = [], len(lines[0]) + 300, None
+    for ln in lines[1:]:
+        n = _NUMBERED.match(ln)
+        if not n:
+            break
+        if size + len(ln) + 1 > cap and kept:
+            break
+        kept.append(ln)
+        size += len(ln) + 1
+        last = int(n.group(1))
+    if last is None:
+        return None
+    per_line = max(1, (size - len(lines[0]) - 300) // len(kept))
+    fit = max(20, (cap - 400) // per_line)
+    head = f"Read file {m.group('path')}, lines {m.group('a')}-{last}{m.group('rest')}"
+    note = (f"[bridge: this result was cut after line {last} to fit the chat (the read asked for lines "
+            f"{m.group('a')}-{m.group('b')}). Lines after {last} were NOT shown. Continue reading with offset: "
+            f"{last + 1}, limit: {fit}]")
+    return "\n".join([head] + kept + [note])
 
 
 def encode_indent(text: str) -> str:
