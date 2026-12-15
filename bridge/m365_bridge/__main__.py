@@ -35,7 +35,7 @@ def load_config(path: str | None) -> dict:
     return {}
 
 
-def make_backend(cfg: dict, headless: bool, model: str | None):
+def make_backend(cfg: dict, headless: bool, model: str | None, window: str = "normal"):
     fake = os.environ.get("M365_BRIDGE_FAKE_BACKEND")      # tests: scripted Copilot, no browser
     if fake:
         from m365_cli.backends.fake import FakeBackend
@@ -51,7 +51,7 @@ def make_backend(cfg: dict, headless: bool, model: str | None):
         max_message_chars=cfg.get("max_message_chars", 15000),
         model=model if model is not None else cfg.get("model", ""),
         channel=cfg.get("browser_channel", "msedge"),
-        window=cfg.get("window", "normal"),
+        window=window,
         account=cfg.get("account", ""),
         fallback_models=cfg.get("model_fallbacks", []),
     )
@@ -92,11 +92,14 @@ def _startup_watchdog(secs: int):
 
 
 def cmd_serve(cfg: dict, args) -> int:
-    headless = not args.show and cfg.get("headless", True)
+    # Edge runs as a real window placed off the screen: headless Edge hung on a freshly signed-in profile
+    # (15/12) and company sign-in (SSO, conditional access) is made for a normal browser. "headless": true opts in.
+    headless = bool(cfg.get("headless", False)) and not args.show
+    window = "normal" if args.show else cfg.get("window", "offscreen")
     models = cfg.get("models") or DEFAULT_MODELS
 
     def factory():
-        be = make_backend(cfg, headless=headless, model=args.model)
+        be = make_backend(cfg, headless=headless, model=args.model, window=window)
         watchdog = _startup_watchdog(int(cfg.get("startup_report_sec", 90)))
         try:
             be.new_chat()                               # sign-in check + model choice before taking requests
@@ -111,7 +114,8 @@ def cmd_serve(cfg: dict, args) -> int:
 
     worker = Worker(factory)
     worker.start()
-    print("Opening Copilot (Edge " + ("hidden" if headless else "visible") + ")...")
+    print("Opening Copilot (Edge " + ("headless" if headless else "visible" if window == "normal" else
+                                     "in an off-screen window") + ")...")
     try:
         worker.ready.result()
     except BackendError as ex:

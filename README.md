@@ -2,7 +2,7 @@
 
 [OpenCode](https://github.com/anomalyco/opencode) (submodule `opencode/`) as the front end, **Microsoft 365 Copilot**
 as the model: `bridge/` is a local OpenAI-compatible endpoint (`http://127.0.0.1:4143/v1`) that drives Copilot in
-Microsoft Edge (Playwright). You sign in once in a visible Edge window; after that Edge runs hidden.
+Microsoft Edge (Playwright). You sign in once in a visible Edge window; after that Edge runs in a window placed off the screen.
 
 ```
 OpenCode --OpenAI chat/completions--> m365-bridge --Playwright--> Edge (hidden) --> m365.cloud.microsoft/chat
