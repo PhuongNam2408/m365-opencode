@@ -97,7 +97,8 @@ def launch(argv: list) -> int:
     if not oc:
         print("Không tìm thấy opencode.exe (cài lại m365-opencode, hoặc cài OpenCode và thêm vào PATH).")
         return 1
-    ensure_config(port)
+    if not os.environ.get("M365_OPENCODE_SKIP_CONFIG"):        # tests: the project folder brings its own config
+        ensure_config(port)
     if not _health(port) and not start_bridge(port):
         return 1
     log.get("bridge").info("launcher: opencode %s", " ".join(argv[:1]))
