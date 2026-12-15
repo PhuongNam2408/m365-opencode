@@ -59,6 +59,10 @@ class Result:
     aborted: bool = False
 
 
+class ErrorCard(BackendError):
+    """Copilot kept answering with its error card instead of a reply."""
+
+
 class Bridge:
     MAX_CONVERSATIONS = 20
     MAX_CHAT_TURNS = 150      # Copilot caps a conversation (~600 messages); move to a fresh chat well before that
@@ -108,7 +112,8 @@ class Bridge:
         elif conv is not None and conv.system != _h(system):
             _log.info("system prompt changed since this chat started; continuing the same chat")
         recovered = False
-        for attempt in range(4):
+        cards = 0                                  # Copilot error cards seen for this request
+        for attempt in range(4 + self.CARD_RETRIES):
             if self._cancel.is_set():
                 return Result("", [], aborted=True)
             try:
@@ -125,6 +130,15 @@ class Bridge:
                             conv.names[tc.get("id", "")] = tc.get("function", {}).get("name", "tool")
                     text = self._replay_text(system, tools, rest, conv.names)
                     reply = self._send(text, self._recap(rest))
+                if P.is_error_card(reply):
+                    if cards >= self.CARD_RETRIES:
+                        raise ErrorCard(f"Copilot answered with an error card {cards + 1} times: {reply.strip()[:120]}")
+                    cards += 1
+                    _log.warning("Copilot answered with its error card; retrying in a new chat (history replayed)")
+                    self._forget(conv)
+                    conv = None
+                    time.sleep(self.CARD_PAUSE)
+                    continue
                 parsed = P.parse_reply(reply, schemas)
                 for _retry in range(2):
                     if parsed.calls:
@@ -155,7 +169,7 @@ class Bridge:
                 if self._cancel.is_set():
                     self._forget(conv)        # what reached Copilot is unknown: the next request replays
                     return Result("", [], aborted=True)
-                if recovered:
+                if recovered or isinstance(ex, ErrorCard):
                     raise
                 recovered = True
                 _log.warning("Copilot page failed (%s); restarting the browser and replaying the history",
@@ -273,6 +287,8 @@ class Bridge:
         if self.current is conv:
             self.current = None
 
+    CARD_RETRIES = 2          # Copilot's "Something went wrong" card: retried this often, each in a new chat
+    CARD_PAUSE = 3.0
     REPLAY_BUDGET = 45000     # history replayed into a new chat: older tool results shrink first
     OLD_RESULT_CAP = 1500
 

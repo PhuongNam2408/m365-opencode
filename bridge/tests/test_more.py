@@ -32,7 +32,8 @@ VI = re.compile(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽê
 # (regexes that match Copilot's own Vietnamese UI). f-string pieces count too (Python 3.12+ tokenizes them apart).
 SKIP = {"m365_cli/backends/page_js.py"}
 # Strings that must stay Vietnamese: they MATCH what Copilot's Vietnamese UI or the model may write, never shown.
-ALLOWED = {("m365_bridge/protocol.py", '"có"'), ("m365_cli/backends/edge.py", '"quá nhiều yêu cầu"')}
+ALLOWED = {("m365_bridge/protocol.py", '"có"'), ("m365_cli/backends/edge.py", '"quá nhiều yêu cầu"'),
+           ("m365_bridge/protocol.py", 'r"^\\s*(sorry, )?something went wrong\\b|^\\s*(rất tiếc, )?đã xảy ra lỗi"')}
 STRING_TOKENS = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", -1)}
 UNACCENTED = re.compile(r"\b(sau|truoc|giay|khong|chua)\b")
 

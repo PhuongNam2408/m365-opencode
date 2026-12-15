@@ -360,3 +360,13 @@ MANGLED = ("The chat displayed your tool blocks wrongly (they were merged into o
 FIX_FORMAT = ("Your last reply could not be used:\n{errors}\nResend the tool block(s) in the exact format "
               "([[TOOL name]] ... [[END]], multi-line values in [[ARG name]] sections, each block in its own "
               "``` code block), or answer without tools.")
+
+
+# Copilot's own error card ("Something went wrong. Please try again." + "Share feedback"), in its English or
+# Vietnamese UI: not an answer. Only a short reply that STARTS like the card counts (a model may say "try again").
+ERROR_CARD = re.compile(r"^\s*(sorry, )?something went wrong\b|^\s*(rất tiếc, )?đã xảy ra lỗi", re.I)
+
+
+def is_error_card(reply: str) -> bool:
+    text = reply.strip()
+    return len(text) < 300 and "[[TOOL" not in text and bool(ERROR_CARD.search(text))

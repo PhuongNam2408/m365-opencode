@@ -206,6 +206,35 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaises(BackendError):
             Bridge(be2).complete(self.first())
 
+    def test_copilot_error_card_is_retried_in_a_new_chat(self):
+        """15/12 e06: "Something went wrong. Please try again.Share feedback" reached OpenCode as the answer."""
+        be = Stub(["Something went wrong. Please try again.Share feedback", "real answer"])
+        br = Bridge(be)
+        br.CARD_PAUSE = 0
+        r = br.complete(self.first())
+        self.assertEqual((r.text, be.chats), ("real answer", 2))
+        self.assertEqual(be.sent[0], be.sent[1])                    # the same request, replayed in the new chat
+
+    def test_vietnamese_error_card_too(self):
+        be = Stub(["Rất tiếc, đã xảy ra lỗi. Vui lòng thử lại.", "ok"])
+        br = Bridge(be)
+        br.CARD_PAUSE = 0
+        self.assertEqual(br.complete(self.first()).text, "ok")
+
+    def test_error_card_three_times_is_an_error_not_an_answer(self):
+        from m365_cli.backends.base import BackendError
+        be = Stub(["Something went wrong. Please try again."] * 3 + ["never"])
+        br = Bridge(be)
+        br.CARD_PAUSE = 0
+        with self.assertRaises(BackendError) as cm:
+            br.complete(self.first())
+        self.assertIn("error card", str(cm.exception))
+        self.assertEqual(be.chats, 3)
+
+    def test_answer_that_mentions_try_again_is_kept(self):
+        be = Stub(["The build failed: something went wrong in the linker. Please try again after cleaning."])
+        self.assertTrue(Bridge(be).complete(self.first()).text.startswith("The build failed"))
+
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])
         br = Bridge(be)
