@@ -8,7 +8,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
 !ifndef VERSION
-  !define VERSION "1.0.0"
+  !define VERSION "0.1.1"
 !endif
 !ifndef OPENCODE
   !define OPENCODE "..\dist\opencode.exe"

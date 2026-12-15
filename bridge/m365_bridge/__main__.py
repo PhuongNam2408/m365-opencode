@@ -22,7 +22,7 @@ from .server import Worker, serve
 DEFAULT_PORT = 4143
 # OpenCode model id -> Copilot model picker name ("" = "model"/"model_fallbacks" from the config)
 DEFAULT_MODELS = {"copilot": "", "opus": "Opus 5.5", "sonnet": "Sonnet 5.5", "gpt": "GPT-6.2 Sol", "auto": "Auto"}
-VERSION = "1.1.0"
+VERSION = "0.1.1"
 
 
 def load_config(path: str | None) -> dict:

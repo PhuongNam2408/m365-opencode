@@ -1,4 +1,4 @@
-# m365-opencode 1.1.0
+# m365-opencode 0.1.1
 
 [OpenCode](https://github.com/anomalyco/opencode) 2.5.1 with **Microsoft 365 Copilot** (through a hidden Microsoft Edge) as its model.
 
@@ -9,7 +9,7 @@
 - Fixed: output crashed when redirected to a file or pipe on Windows.
 
 ## Install
-1. Download **`m365-opencode-setup-1.1.0.exe`** below and run it (no admin rights; installs to `%LOCALAPPDATA%\Programs\m365-opencode` and adds it to PATH).
+1. Download **`m365-opencode-setup-0.1.1.exe`** below and run it (no admin rights; installs to `%LOCALAPPDATA%\Programs\m365-opencode` and adds it to PATH).
    Windows SmartScreen may warn because the file is not signed: *More info -> Run anyway*.
 2. Open a **new** terminal:
    ```
