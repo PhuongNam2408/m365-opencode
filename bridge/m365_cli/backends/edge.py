@@ -134,6 +134,7 @@ class EdgeBackend(Backend):
         self.headless = headless
         self.sel = _sel if _sel is not None else json.loads(Path(selectors_path).read_text(encoding="utf-8"))
         self.reply_timeout = reply_timeout
+        self.start_timeout = 90.0       # no sign of an answer this long after sending: the page is stuck
         self.reply_hard_cap = reply_hard_cap
         self.max_message_chars = max_message_chars
         self.stable_secs = stable_secs
@@ -761,6 +762,7 @@ class EdgeBackend(Backend):
         hard_cap = t0 + self.reply_hard_cap
         last_sig = [None, None, False]   # (reply text, activity, stop) at the last poll
         moved = [False]                  # activity signature changed at least once
+        alive = [False]                  # any sign that Copilot is answering (Stop seen, page activity changed)
         last_note = [t0]                 # when the "still reasoning" note was last sent
         seen_notice = [None, 0.0]   # notice text being watched, since when
 
@@ -793,6 +795,8 @@ class EdgeBackend(Backend):
                        or (st["stop"] and act is None))
             if last_sig[1] is not None and act != last_sig[1]:
                 moved[0] = True   # the newest message really changed since we started waiting
+            if st["stop"] or moved[0] or (last_sig[0] is not None and text != last_sig[0]):
+                alive[0] = True
             last_sig[:] = [text, act, st["stop"]]
             if changed:
                 extend()
@@ -820,6 +824,12 @@ class EdgeBackend(Backend):
             n = steady_notice(st)
             if n:
                 return self._notice_reply(n)
+            if not alive[0] and time.time() - t0 > self.start_timeout:
+                # nothing at all for start_timeout s (no Stop, no new message, no page change): the page is stuck,
+                # not thinking. Failing now lets the bridge restart the browser and replay (16/12 r10: 5 min lost).
+                self.debug_dump("no_start")
+                _log.warning(f"Copilot showed no sign of answering after {self.start_timeout:.0f}s")
+                raise BackendError(f"Copilot did not start answering within {self.start_timeout:.0f} s.")
             if time.time() > deadline:
                 tag = give_up_tag(st)
                 self.debug_dump(tag)

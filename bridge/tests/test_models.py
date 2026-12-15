@@ -225,6 +225,45 @@ class UsedUpSurvivesRestart(unittest.TestCase):
         self.assertIn("m365_models_", os.environ["M365_HOME"])
 
 
+class StuckPage(unittest.TestCase):
+    """16/12 r10 e02: after a tool result was sent, Copilot showed nothing for 5 minutes (the reply timeout)."""
+
+    def _backend(self, states):
+        be = backend(Menu(offered=["Auto"]))
+        be.poll, be.start_timeout, be.reply_timeout = 0.01, 0.3, 60
+        seq = iter(states)
+        last = [None]
+
+        def state():
+            last[0] = next(seq, last[0])
+            return last[0]
+        be._state = state
+        be._is_new_reply = lambda st, before_id, before_text: bool(st.get("new"))
+        return be
+
+    def test_no_sign_of_life_fails_fast(self):
+        import time
+        idle = {"stop": False, "activity": "a1", "reply": None, "notice": None, "copies": 0}
+        be = self._backend([idle])
+        t0 = time.time()
+        with self.assertRaises(BackendError) as cm:
+            be._wait_reply("x")
+        self.assertLess(time.time() - t0, 5)
+        self.assertIn("did not start answering", str(cm.exception))
+
+    def test_thinking_with_stop_visible_is_not_cut(self):
+        thinking = {"stop": True, "activity": "a1", "reply": None, "notice": None, "copies": 0}
+        done = {"stop": False, "activity": "a2", "reply": {"text": "answer"}, "notice": None, "copies": 1, "new": True}
+        be = self._backend([thinking] * 60 + [done] * 5)
+        be._copy_reply = lambda *a, **k: "answer"
+        try:
+            be._wait_reply("x")
+        except BackendError as ex:
+            self.assertNotIn("did not start answering", str(ex))
+        except Exception:      # noqa: BLE001 - later steps (Copy button) need a real page
+            pass
+
+
 class BridgeOnSuchAccounts(unittest.TestCase):
     def req(self, model, text="hi"):
         return {"model": model, "messages": [SYSTEM, {"role": "user", "content": text}]}

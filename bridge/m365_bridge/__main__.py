@@ -42,7 +42,7 @@ def make_backend(cfg: dict, headless: bool, model: str | None, window: str = "no
         from m365_cli.backends.fake import FakeBackend
         return FakeBackend(fake)
     from m365_cli.backends.edge import EdgeBackend
-    return EdgeBackend(
+    be = EdgeBackend(
         url=cfg.get("copilot_url", "https://m365.cloud.microsoft/chat"),
         profile_dir=str(paths.profile_dir(cfg)),
         headless=headless,
@@ -56,6 +56,8 @@ def make_backend(cfg: dict, headless: bool, model: str | None, window: str = "no
         account=cfg.get("account", ""),
         fallback_models=cfg.get("model_fallbacks", []),
     )
+    be.start_timeout = float(cfg.get("reply_start_timeout_sec", 90))
+    return be
 
 
 def cmd_login(cfg: dict) -> int:
