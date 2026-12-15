@@ -4,8 +4,7 @@
 name: windows
 
 on:
-  push:
-    branches: [main]
+  # Manual only (Actions tab -> Run workflow): every run costs Windows minutes, so nothing starts on its own.
   workflow_dispatch:
 
 permissions:
@@ -98,13 +97,6 @@ jobs:
           if (Test-Path "$dir\m365-opencode.exe") { throw "exe left behind" }
           "## Installer smoke test: OK" >> $env:GITHUB_STEP_SUMMARY
 
-      - name: Upload build
-        uses: actions/upload-artifact@v4
-        with:
-          name: m365-opencode-${{ steps.v.outputs.version }}
-          path: |
-            dist/m365-opencode-setup-*.exe
-            unit-tests.log
 
       - name: Publish release
         if: steps.v.outputs.released == 'false' && steps.tests.outcome == 'success'
