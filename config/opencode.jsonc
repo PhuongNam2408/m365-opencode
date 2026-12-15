@@ -7,12 +7,26 @@
       "name": "Microsoft 365 Copilot",
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": { "baseURL": "http://127.0.0.1:4143/v1", "apiKey": "local" },
+      "compatibility": { "streamUsage": true },
       "models": {
-        "copilot": {
-          "name": "Copilot (qua m365-bridge)",
-          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }
-        }
+        "copilot": { "name": "Copilot (model trong bridge.json)", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 200000, "output": 32000 } },
+        "opus":    { "name": "Copilot · Opus 5.5",   "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 200000, "output": 32000 } },
+        "sonnet":  { "name": "Copilot · Sonnet 5.5", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 200000, "output": 32000 } },
+        "gpt":     { "name": "Copilot · GPT-6.2 Sol", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 200000, "output": 32000 } },
+        "auto":    { "name": "Copilot · Auto",       "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 200000, "output": 32000 } }
       }
     }
-  }
+  },
+  // Mỗi lượt Copilot mất vài giây, và cả danh sách tool đi kèm tin nhắn đầu của mỗi chat:
+  // tắt các tool Copilot không cần (tìm web, Code Mode, subagent) cho tin nhắn đầu gọn hơn.
+  "permissions": [
+    { "action": "execute", "resource": "*", "effect": "deny" },
+    { "action": "websearch", "resource": "*", "effect": "deny" },
+    { "action": "webfetch", "resource": "*", "effect": "deny" },
+    { "action": "subagent", "resource": "*", "effect": "deny" },
+    { "action": "automation_*", "resource": "*", "effect": "deny" },
+    { "action": "classify", "resource": "*", "effect": "deny" },
+    { "action": "generate_*", "resource": "*", "effect": "deny" },
+    { "action": "opencode_*", "resource": "*", "effect": "deny" }
+  ]
 }

@@ -58,8 +58,11 @@ class Result:
 class Bridge:
     MAX_CONVERSATIONS = 20
 
-    def __init__(self, backend):
+    def __init__(self, backend, models: dict | None = None):
         self.backend = backend
+        self.models = models or {}                  # OpenCode model id -> Copilot picker name
+        self.default_model = getattr(backend, "model", None)
+        self.fresh = False         # the browser is on an untouched new chat (set after start-up): reuse it once
         self.convs: list[Conversation] = []
         self.current: Conversation | None = None     # the chat the browser page is on
 
@@ -76,7 +79,8 @@ class Bridge:
             return Result(self._title(rest), [])
         schemas = P.tool_schemas(tools)
         keys = [msg_key(m) for m in rest]
-        shash = _h(system) + ":" + _h(json.dumps(sorted(schemas)))
+        want = self._model_for(req.get("model") or "")
+        shash = _h(system) + ":" + _h(json.dumps(sorted(schemas))) + ":" + want
         conv = self._match(shash, keys)
         for attempt in range(4):
             try:
@@ -86,7 +90,7 @@ class Bridge:
                                        if m.get("role") != "assistant")
                     reply = self._send(text, self._recap(rest))
                 else:
-                    conv = self._open(shash)
+                    conv = self._open(shash, want)
                     for m in rest:
                         for tc in (m.get("tool_calls") or []):
                             conv.names[tc.get("id", "")] = tc.get("function", {}).get("name", "tool")
@@ -177,8 +181,22 @@ class Bridge:
         self._forget(conv)
         return False
 
-    def _open(self, shash: str) -> Conversation:
-        self.backend.new_chat()
+    def _model_for(self, requested: str) -> str:
+        """OpenCode model id -> Copilot picker name ("" = the configured default chain)."""
+        return (self.models or {}).get(requested, "")
+
+    def _open(self, shash: str, model: str = "") -> Conversation:
+        if model and hasattr(self.backend, "model") and model != getattr(self.backend, "model", ""):
+            _log.info("model for this chat: %s", model)
+            self.backend.model = model
+            self.fresh = False
+        elif not model and self.default_model is not None and getattr(self.backend, "model", None) != self.default_model:
+            self.backend.model = self.default_model
+            self.fresh = False
+        if self.fresh:
+            self.fresh = False                      # start-up already opened this empty chat
+        else:
+            self.backend.new_chat()
         conv = Conversation(shash, [])
         self.convs.append(conv)
         if len(self.convs) > self.MAX_CONVERSATIONS:
@@ -193,13 +211,20 @@ class Bridge:
         if self.current is conv:
             self.current = None
 
-    @staticmethod
-    def _replay_text(system: str, tools: list, rest: list, names: dict) -> str:
+    REPLAY_BUDGET = 45000     # history replayed into a new chat: older tool results shrink first
+    OLD_RESULT_CAP = 1500
+
+    @classmethod
+    def _replay_text(cls, system: str, tools: list, rest: list, names: dict) -> str:
         head = P.first_message(system, tools)
         if len(rest) == 1 and rest[0].get("role") == "user":
             return head + "\n\n# User request\n" + P._content(rest[0].get("content"))
-        body = "\n\n".join(P.render_message(m, names) for m in rest)
-        return (head + "\n\n# Conversation so far (continue from the last message)\n" + body)
+        rendered = [P.render_message(m, names) for m in rest]
+        if sum(map(len, rendered)) > cls.REPLAY_BUDGET:
+            last_user = max((i for i, m in enumerate(rest) if m.get("role") == "user"), default=0)
+            rendered = [P.render_message(m, names, cls.OLD_RESULT_CAP if i < last_user else 0)
+                        for i, m in enumerate(rest)]
+        return (head + "\n\n# Conversation so far (continue from the last message)\n" + "\n\n".join(rendered))
 
     def _send(self, text: str, recap: str) -> str:
         limit = int(getattr(self.backend, "max_message_chars", 15000) or 15000)

@@ -1,0 +1,229 @@
+import json
+import os
+import sys
+import threading
+import unittest
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from m365_cli.backends.base import Backend, ModelLimitError  # noqa: E402
+from m365_bridge import protocol as P  # noqa: E402
+from m365_bridge.core import Bridge  # noqa: E402
+from m365_bridge.server import Worker, serve  # noqa: E402
+
+READ = {"type": "function", "function": {"name": "read", "description": "Read a file.", "parameters": {
+    "type": "object", "required": ["path"],
+    "properties": {"path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}}}}}
+EDIT = {"type": "function", "function": {"name": "edit", "description": "Edit a file.", "parameters": {
+    "type": "object", "required": ["path", "oldString", "newString"],
+    "properties": {"path": {"type": "string"}, "oldString": {"type": "string"}, "newString": {"type": "string"},
+                   "replaceAll": {"type": "boolean"}}}}}
+TOOLS = [READ, EDIT]
+SCHEMAS = P.tool_schemas(TOOLS)
+SYSTEM = {"role": "system", "content": "You are OpenCode."}
+
+
+def block(text):
+    return "```\n" + text + "\n```"
+
+
+class Stub(Backend):
+    max_message_chars = 15000
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.sent, self.chats, self.model, self.next_calls = [], 0, "Opus 5.5", 0
+
+    def new_chat(self):
+        self.chats += 1
+
+    def send(self, text, progress=None):
+        self.sent.append(text)
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    def use_next_model(self):
+        self.next_calls += 1
+        self.model = "Auto"
+        return "Auto"
+
+
+class ParseTests(unittest.TestCase):
+    def test_fenced_block_with_args_and_indent(self):
+        reply = ("Sửa lại.\n\n" + block("[[TOOL edit]]\npath: a.py\n[[ARG oldString]]\n····return a - b\n"
+                                       "[[ARG newString]]\n····return a + b\n→x = 1\n[[END]]"))
+        p = P.parse_reply(reply, SCHEMAS)
+        self.assertEqual(p.errors, [])
+        self.assertEqual(p.text, "Sửa lại.")
+        self.assertEqual(p.calls[0].args, {"path": "a.py", "oldString": "    return a - b",
+                                           "newString": "    return a + b\n\tx = 1"})
+
+    def test_types_case_and_quotes(self):
+        p = P.parse_reply(block("[[TOOL Read]]\nPath: 'x y.py'\nlimit: 20\n[[END]]"), SCHEMAS)
+        self.assertEqual((p.calls[0].name, p.calls[0].args), ("read", {"path": "x y.py", "limit": 20}))
+
+    def test_two_blocks_one_reply(self):
+        p = P.parse_reply(block("[[TOOL read]]\npath: a\n[[END]]") + "\n" + block("[[TOOL read]]\npath: b\n[[END]]"),
+                          SCHEMAS)
+        self.assertEqual([c.args["path"] for c in p.calls], ["a", "b"])
+        self.assertNotEqual(p.calls[0].id, p.calls[1].id)
+
+    def test_errors(self):
+        self.assertIn("Unknown tool", P.parse_reply("[[TOOL nope]]\nx: 1\n[[END]]", SCHEMAS).errors[0])
+        self.assertIn("missing required", P.parse_reply("[[TOOL read]]\nlimit: 3\n[[END]]", SCHEMAS).errors[0])
+        self.assertIn("no [[END]]", P.parse_reply("[[TOOL read]]\npath: a\n", SCHEMAS).errors[0])
+
+    def test_garbled_reply_is_noticed(self):
+        self.assertTrue(P.looks_mangled(r"\[TOOLread]]path:x\[\[END]]"))
+        self.assertTrue(P.looks_mangled("xem [[TOOL read]] path: a [[END]]"))
+        self.assertFalse(P.looks_mangled("Đã xong, không cần công cụ."))
+
+    def test_render_roundtrip(self):
+        args = {"path": "a.py", "oldString": "  x\n  y", "newString": "z", "replaceAll": True}
+        p = P.parse_reply(block(P.render_call("edit", args)), SCHEMAS)
+        self.assertEqual(p.calls[0].args, args)
+
+    def test_long_result_is_cut_with_note(self):
+        text = "a" * 30000
+        out = P.cut_result(text, 12000)
+        self.assertLess(len(out), 12500)
+        self.assertIn("characters cut", out)
+        self.assertEqual(P.cut_result("short", 12000), "short")
+
+
+class BridgeTests(unittest.TestCase):
+    def first(self, user="sửa add"):
+        return {"model": "copilot", "messages": [SYSTEM, {"role": "user", "content": user}], "tools": TOOLS}
+
+    def test_tool_loop_sends_only_new_messages(self):
+        be = Stub([block("[[TOOL read]]\npath: a.py\n[[END]]"), "Xong."])
+        br = Bridge(be)
+        req = self.first()
+        r1 = br.complete(req)
+        self.assertEqual((r1.calls[0].name, be.chats), ("read", 1))
+        self.assertIn("[[TOOL", be.sent[0])                       # protocol + tools in the first message
+        self.assertIn("You are OpenCode.", be.sent[0])
+        call = r1.calls[0]
+        req["messages"] += [{"role": "assistant", "content": "", "tool_calls": [
+            {"id": call.id, "type": "function", "function": {"name": "read", "arguments": json.dumps(call.args)}}]},
+            {"role": "tool", "tool_call_id": call.id, "content": "1: def add(a, b): return a - b"}]
+        r2 = br.complete(req)
+        self.assertEqual((r2.text, r2.calls, be.chats), ("Xong.", [], 1))
+        self.assertTrue(be.sent[1].startswith(f"[[RESULT read {call.id}]]"))
+        self.assertNotIn("You are OpenCode.", be.sent[1])
+
+    def test_unknown_history_opens_a_new_chat_and_replays(self):
+        be = Stub(["một", "hai"])
+        br = Bridge(be)
+        br.complete(self.first("câu 1"))
+        other = {"model": "copilot", "tools": TOOLS, "messages": [
+            SYSTEM, {"role": "user", "content": "khác"}, {"role": "assistant", "content": "ừ"},
+            {"role": "user", "content": "tiếp"}]}
+        br.complete(other)
+        self.assertEqual(be.chats, 2)
+        self.assertIn("Conversation so far", be.sent[1])
+        self.assertIn("khác", be.sent[1])
+
+    def test_follow_up_user_message_continues_the_chat(self):
+        be = Stub(["Chào anh.", "Được."])
+        br = Bridge(be)
+        req = self.first("chào")
+        br.complete(req)
+        req["messages"] += [{"role": "assistant", "content": "Chào anh."}, {"role": "user", "content": "tiếp nhé"}]
+        br.complete(req)
+        self.assertEqual((be.chats, be.sent[1]), (1, "tiếp nhé"))
+
+    def test_title_request_needs_no_copilot(self):
+        be = Stub([])
+        r = Bridge(be).complete({"messages": [
+            {"role": "system", "content": "You name conversations so the user can find them"},
+            {"role": "user", "content": "Here is the first message:\n\n<message>\nSửa hàm add\n</message>"}]})
+        self.assertEqual((r.text, be.sent), ("Sửa hàm add", []))
+
+    def test_garbled_reply_is_retried_once(self):
+        be = Stub([r"\[TOOLread]]path:a\[\[END]]", block("[[TOOL read]]\npath: a\n[[END]]")])
+        r = Bridge(be).complete(self.first())
+        self.assertEqual(r.calls[0].args, {"path": "a"})
+        self.assertEqual(be.sent[1], P.MANGLED)
+
+    def test_model_limit_moves_to_next_model_and_replays(self):
+        be = Stub([ModelLimitError("Model đã hết lượt"), "Xong."])
+        r = Bridge(be).complete(self.first())
+        self.assertEqual((r.text, be.next_calls, be.chats), ("Xong.", 1, 2))
+        self.assertIn("sửa add", be.sent[1])
+
+    def test_long_first_message_is_split(self):
+        be = Stub(["ok"] * 10)
+        be.max_message_chars = 4000
+        req = self.first("x" * 5000)
+        self.assertEqual(Bridge(be).complete(req).text, "ok")
+        self.assertGreaterEqual(len(be.sent), 2)
+        self.assertTrue(all(len(s) <= 4000 for s in be.sent))
+
+    def test_model_id_maps_to_picker_and_gets_its_own_chat(self):
+        be = Stub(["a", "b"])
+        br = Bridge(be, {"copilot": "", "gpt": "GPT-6.2 Sol"})
+        br.complete(self.first())
+        req = self.first()
+        req["model"] = "gpt"
+        br.complete(req)
+        self.assertEqual((be.model, be.chats), ("GPT-6.2 Sol", 2))
+
+    def test_start_up_chat_is_reused(self):
+        be = Stub(["a"])
+        br = Bridge(be)
+        br.fresh = True
+        br.complete(self.first())
+        self.assertEqual(be.chats, 0)
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.be = Stub([block("[[TOOL read]]\npath: a.py\n[[END]]"), "Xong rồi."])
+        self.worker = Worker(lambda: Bridge(self.be))
+        self.worker.start()
+        self.worker.ready.result()
+        self.httpd = serve(self.worker, "127.0.0.1", 0, ["copilot"])
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.worker.stop()
+
+    def post(self, body):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/chat/completions",
+                                     data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.read().decode("utf-8")
+
+    def test_stream_tool_call_then_plain_answer(self):
+        body = {"model": "copilot", "stream": True, "stream_options": {"include_usage": True},
+                "messages": [SYSTEM, {"role": "user", "content": "đọc a.py"}], "tools": TOOLS}
+        events = [json.loads(line[6:]) for line in self.post(body).splitlines()
+                  if line.startswith("data: {")]
+        tc = [e["choices"][0]["delta"]["tool_calls"][0] for e in events if e["choices"][0]["delta"].get("tool_calls")]
+        self.assertEqual(tc[0]["function"]["name"], "read")
+        self.assertEqual(json.loads(tc[0]["function"]["arguments"]), {"path": "a.py"})
+        self.assertEqual(events[-1]["choices"][0]["finish_reason"], "tool_calls")
+        self.assertIn("usage", events[-1])
+        body["stream"] = False
+        body["messages"] += [{"role": "assistant", "content": None, "tool_calls": [
+            {"id": tc[0]["id"], "type": "function", "function": tc[0]["function"]}]},
+            {"role": "tool", "tool_call_id": tc[0]["id"], "content": "x = 1"}]
+        out = json.loads(self.post(body))
+        self.assertEqual(out["choices"][0]["message"]["content"], "Xong rồi.")
+        self.assertEqual(out["choices"][0]["finish_reason"], "stop")
+
+    def test_models_list(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/v1/models", timeout=5) as r:
+            self.assertEqual([m["id"] for m in json.loads(r.read())["data"]], ["copilot"])
+
+
+if __name__ == "__main__":
+    unittest.main()

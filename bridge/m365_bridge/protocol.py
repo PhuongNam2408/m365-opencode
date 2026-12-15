@@ -200,6 +200,7 @@ def total(xs):
 
 Rules:
 - First line [[TOOL <tool name>]], last line [[END]].
+- `name: value` lines come first, right after [[TOOL ...]]; [[ARG]] sections come after them.
 - `name: value` only for short one-line values. File contents, code, oldString/newString, shell commands with
   quotes and anything with several lines go in an [[ARG name]] section: everything up to the next [[ARG ...]] or
   [[END]] is taken literally.
@@ -219,7 +220,7 @@ def _short(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
-def describe_tools(tools: list, desc_chars: int = 700) -> str:
+def describe_tools(tools: list, desc_chars: int = 400) -> str:
     """OpenAI `tools` -> a compact list (names, arguments, types, short descriptions)."""
     lines = ["# Available tools"]
     for t in tools:
@@ -233,7 +234,7 @@ def describe_tools(tools: list, desc_chars: int = 700) -> str:
                 typ = "/".join(x for x in typ if x != "null")
             if "enum" in sch:
                 typ = "one of " + ", ".join(map(str, sch["enum"]))
-            lines.append(f"- {name}{'*' if name in req else ''} ({typ or 'any'}): {_short(sch.get('description', ''), 240)}")
+            lines.append(f"- {name}{'*' if name in req else ''} ({typ or 'any'}): {_short(sch.get('description', ''), 160)}")
     return "\n".join(lines)
 
 
@@ -262,6 +263,21 @@ def _content(c) -> str:
     return "\n".join(parts)
 
 
+RESULT_CAP = 12000
+
+
+def cut_result(text: str, cap: int = 0) -> str:
+    """A tool result longer than `cap` (default RESULT_CAP) keeps its head and tail; a note says what was cut, so the
+    model can read the rest with offset/limit or a narrower search."""
+    cap = cap or RESULT_CAP
+    if len(text) <= cap:
+        return text
+    head, tail = text[:cap * 3 // 4], text[-(cap // 6):]
+    cut = len(text) - len(head) - len(tail)
+    return (f"{head}\n… [bridge: {cut} characters cut from the middle of this result ({len(text)} in all); "
+            f"read narrower parts (offset/limit, a more specific pattern) if you need them] …\n{tail}")
+
+
 def encode_indent(text: str) -> str:
     def rep(m):
         return m.group(0).replace(" ", "·").replace("\t", "→")
@@ -269,25 +285,25 @@ def encode_indent(text: str) -> str:
 
 
 def render_call(name: str, args: dict) -> str:
-    out = [f"[[TOOL {name}]]"]
+    """One call in the protocol: one-line values first, then [[ARG]] sections (a section runs to the next marker)."""
+    out, sections = [f"[[TOOL {name}]]"], []
     for k, v in (args or {}).items():
         if isinstance(v, str) and ("\n" in v or v != v.strip() or len(v) > 120):
-            out += [f"[[ARG {k}]]", encode_indent(v)]
+            sections += [f"[[ARG {k}]]", encode_indent(v)]
         elif isinstance(v, str):
             out.append(f"{k}: {v}")
         else:
             out.append(f"{k}: {json.dumps(v, ensure_ascii=False)}")
-    out.append("[[END]]")
-    return "\n".join(out)
+    return "\n".join(out + sections + ["[[END]]"])
 
 
-def render_message(m: dict, names: dict) -> str:
+def render_message(m: dict, names: dict, result_cap: int = 0) -> str:
     """One OpenAI message as text for Copilot. `names`: tool_call_id -> tool name (for results)."""
     role = m.get("role")
     text = _content(m.get("content"))
     if role == "tool":
         tid = m.get("tool_call_id", "")
-        return f"[[RESULT {names.get(tid, 'tool')} {tid}]]\n{text}\n[[END RESULT]]"
+        return f"[[RESULT {names.get(tid, 'tool')} {tid}]]\n{cut_result(text, result_cap)}\n[[END RESULT]]"
     if role == "assistant":
         blocks = [text] if text.strip() else []
         for tc in m.get("tool_calls") or []:

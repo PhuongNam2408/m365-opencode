@@ -19,6 +19,8 @@ from .core import Bridge
 from .server import Worker, serve
 
 DEFAULT_PORT = 4143
+# OpenCode model id -> Copilot model picker name ("" = "model"/"model_fallbacks" from the config)
+DEFAULT_MODELS = {"copilot": "", "opus": "Opus 5.5", "sonnet": "Sonnet 5.5", "gpt": "GPT-6.2 Sol", "auto": "Auto"}
 VERSION = "0.1.0"
 
 
@@ -66,6 +68,7 @@ def cmd_login(cfg: dict) -> int:
 
 def cmd_serve(cfg: dict, args) -> int:
     headless = not args.show and cfg.get("headless", True)
+    models = cfg.get("models") or DEFAULT_MODELS
 
     def factory():
         be = make_backend(cfg, headless=headless, model=args.model)
@@ -73,7 +76,9 @@ def cmd_serve(cfg: dict, args) -> int:
         if getattr(be, "model_warning", None):
             print("Cảnh báo:", be.model_warning)
         print(f"Copilot sẵn sàng · model: {getattr(be, 'current_model', '') or 'mặc định'}")
-        return Bridge(be)
+        bridge = Bridge(be, models)
+        bridge.fresh = True
+        return bridge
 
     worker = Worker(factory)
     worker.start()
@@ -86,7 +91,7 @@ def cmd_serve(cfg: dict, args) -> int:
             print("Chạy: m365-bridge login   (đăng nhập một lần trong cửa sổ Edge)")
         return 1
     port = args.port or int(cfg.get("port", DEFAULT_PORT))
-    httpd = serve(worker, "127.0.0.1", port, cfg.get("models") or ["copilot"])
+    httpd = serve(worker, "127.0.0.1", port, list(models))
     print(f"m365-bridge {VERSION} đang chạy: http://127.0.0.1:{port}/v1   (Ctrl+C để dừng)")
     print(f"Log: {log.current_path()}")
     try:
