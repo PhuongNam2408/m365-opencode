@@ -65,6 +65,8 @@ class FakeBackend(Backend):
     def send(self, text: str, progress=None) -> str:
         self.sent.append(text)
         self._mark(f"send-{len(self.sent)}")
+        if self.trace_dir:          # test-only: what the bridge sent (scripted runs, no user text)
+            (Path(self.trace_dir) / f"sent-{len(self.sent)}.txt").write_text(text, encoding="utf-8")
         item = self.replies[min(self.pos, len(self.replies) - 1)]
         self.pos += 1
         if isinstance(item, dict):
