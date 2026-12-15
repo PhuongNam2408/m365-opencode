@@ -150,6 +150,9 @@ class Bridge:
                     elif P.looks_mangled(reply):
                         _log.warning("tool blocks garbled by the chat UI; asking Copilot to resend")
                         fix = P.MANGLED
+                    elif tools and _retry == 0 and P.claims_no_access(reply):
+                        _log.warning("reply says the files are not accessible; reminding Copilot it has tools")
+                        fix = P.NUDGE_TOOLS
                     else:
                         break
                     reply = self._send(fix, "")

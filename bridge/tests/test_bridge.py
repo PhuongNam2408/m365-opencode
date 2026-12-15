@@ -235,6 +235,25 @@ class BridgeTests(unittest.TestCase):
         be = Stub(["The build failed: something went wrong in the linker. Please try again after cleaning."])
         self.assertTrue(Bridge(be).complete(self.first()).text.startswith("The build failed"))
 
+    def test_no_access_claim_gets_one_nudge(self):
+        """15/12 e01 r4 (Auto model): "I couldn't edit calc.py because the file isn't accessible" and no tool."""
+        edit = block("[[TOOL read]]\npath: calc.py\n[[END]]")
+        be = Stub(["I couldn't edit calc.py because the file isn't accessible in the current environment.", edit])
+        r = Bridge(be).complete(self.first())
+        self.assertEqual([c.name for c in r.calls], ["read"])
+        self.assertIn("You do have access", be.sent[1])
+
+    def test_no_access_claim_twice_is_returned_not_looped(self):
+        be = Stub(["The file is not accessible.", "Still not accessible, sorry."])
+        r = Bridge(be).complete(self.first())
+        self.assertEqual((r.text, len(be.sent)), ("Still not accessible, sorry.", 2))
+
+    def test_plain_answer_mentioning_access_words_is_not_nudged_when_no_tools(self):
+        be = Stub(["Admins cannot access that setting."])
+        req = self.first()
+        req.pop("tools", None)
+        self.assertEqual(Bridge(be).complete(req).text, "Admins cannot access that setting.")
+
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])
         br = Bridge(be)

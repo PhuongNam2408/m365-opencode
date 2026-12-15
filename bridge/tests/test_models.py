@@ -121,6 +121,22 @@ class AccountsWithoutModels(unittest.TestCase):
         self.assertEqual(new_chat(be, "Opus 5.5"), "Sonnet 5.5")     # 1st try: picker not there yet
         self.assertEqual(new_chat(be, "Opus 5.5"), "Opus 5.5")       # still selectable afterwards
 
+    def test_menu_that_opens_empty_is_tried_once_more(self):
+        """15/12 r4: 'model not found' with an empty menu (still rendering) although the account has Opus."""
+        class Slow(Menu):
+            def evaluate(self, script, name):
+                if not self.calls:
+                    self.calls.append(name)
+                    return {"ok": False, "error": "model not found", "available": []}
+                return super().evaluate(script, name)
+        old_sleep, edge.time.sleep = edge.time.sleep, lambda s: None
+        try:
+            be = backend(Slow(offered=["Opus 5.5", "Auto"]))
+            self.assertEqual(new_chat(be, "Opus 5.5"), "Opus 5.5")
+            self.assertNotIn("opus 5.5", be.missing_models)
+        finally:
+            edge.time.sleep = old_sleep
+
     def test_names_match_ignoring_case_and_spaces(self):
         menu = Menu(offered=["Quick response"])
         be = backend(menu)

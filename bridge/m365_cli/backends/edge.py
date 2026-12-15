@@ -509,6 +509,9 @@ class EdgeBackend(Backend):
         if _norm(name) in self.missing_models:
             raise BackendError(f"Could not select model '{name}': not offered to this account.")
         res = self.page.evaluate(js.SELECT_MODEL_JS, name)
+        if res and res.get("error") == "model not found" and not res.get("available"):
+            time.sleep(1.0)                               # the menu opened empty (still rendering): once more
+            res = self.page.evaluate(js.SELECT_MODEL_JS, name)
         if res and res.get("error") == "no model selector button":
             self.no_picker_misses += 1
             if self.no_picker_misses == NO_PICKER_AFTER:

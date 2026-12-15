@@ -214,6 +214,8 @@ Rules:
 - When the user asks you to change, add or create something in files, DO it with the tools (edit/write) in
   this reply; never only show the code. Each user message is a new request: a limit in an earlier one ("do not
   change anything") does not carry over.
+- You DO have access to the user's files and shell through these tools. Never say a file is not accessible or
+  that you cannot edit it: read it or edit it with a tool block.
 - Answer in the language the user writes in.
 - When the task is done (or you need the user), answer normally with no tool block.
 - Never claim you ran a tool or saw a result you have not received.
@@ -374,3 +376,14 @@ ERROR_CARD = re.compile(r"^\s*(sorry, )?something went wrong\b|^\s*(rất tiếc
 def is_error_card(reply: str) -> bool:
     text = reply.strip()
     return len(text) < 300 and "[[TOOL" not in text and bool(ERROR_CARD.search(text))
+
+
+# A reply that claims it cannot reach the files instead of calling a tool (seen with the Auto model, 15/12).
+NO_ACCESS = re.compile(r"(isn't|is not|not) (accessible|available)|can(no|')t (access|edit|modify|read|open)|"
+                       r"(don't|do not) have (access|the ability)|unable to (access|edit|modify|read)", re.I)
+NUDGE_TOOLS = ("You do have access to the files: this harness runs your tool blocks on the user's computer. "
+               "Do the request now with tool blocks (format above); do not describe the change instead.")
+
+
+def claims_no_access(reply: str) -> bool:
+    return "[[TOOL" not in reply and bool(NO_ACCESS.search(reply))
