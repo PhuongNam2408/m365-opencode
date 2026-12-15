@@ -1,5 +1,5 @@
 {
- "about": "Real end-to-end cases: OpenCode + m365-bridge + real Copilot on Windows, run by the test daemon (kind opencode). Checks are applied by devtools/verify_e2e.py to the job folder (ws = the workspace copy after the run, log = OpenCode's output).",
+ "about": "Real end-to-end cases, ALL through the built m365-opencode.exe (launcher: it starts its own bridge, then OpenCode) with real Copilot on Windows, run by the test daemon (kind opencode). Checks: devtools/verify_e2e.py.",
  "python": "C:\\Users\\Admin\\NamNP33\\M365_Github_Copilot_CLI_DIY\\.venv\\Scripts\\python.exe",
  "cases": [
   {
@@ -17,7 +17,10 @@
       "return a - b\n\n\ndef mul"
      ]
     }
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4201
   },
   {
    "id": "e02_tests_and_run",
@@ -35,7 +38,10 @@
     "log_contains": [
      "OK"
     ]
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4202
   },
   {
    "id": "e03_multiturn",
@@ -55,7 +61,10 @@
     "log_contains": [
      "List the functions"
     ]
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4203
   },
   {
    "id": "e04_bigfile",
@@ -69,7 +78,10 @@
     "unchanged": [
      "devices.py"
     ]
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4204
   },
   {
    "id": "e05_vietnamese_names_crlf",
@@ -84,7 +96,10 @@
     "crlf_kept": [
      "ghi chú.txt"
     ]
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4205
   },
   {
    "id": "e06_failing_command",
@@ -94,7 +109,10 @@
     "log_contains": [
      "not a git repository"
     ]
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4206
   },
   {
    "id": "e07_new_file",
@@ -111,7 +129,10 @@
       "mul"
      ]
     }
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4207
   },
   {
    "id": "e08_model_gpt",
@@ -124,13 +145,16 @@
       "def mul(a, b):\n    \"\"\""
      ]
     }
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4208
   },
   {
    "id": "e09_launcher",
    "workspace": "calc",
    "launcher": true,
-   "port": 4161,
+   "port": 4209,
    "prompt": "The add function in calc.py is wrong. Fix it (only edit the file).",
    "checks": {
     "file_contains": {
@@ -138,7 +162,8 @@
       "a + b"
      ]
     }
-   }
+   },
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe"
   },
   {
    "id": "e10_user_profile",
@@ -157,7 +182,10 @@
     "max_secs": 90,
     "expect_error": true
    },
-   "note": "the user's ~/.m365 profile; while its session is expired this must stop fast with a clear message"
+   "note": "the user's ~/.m365 profile; while its session is expired this must stop fast with a clear message",
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4210
   },
   {
    "id": "e11_refactor_class",
@@ -172,7 +200,10 @@
     "log_contains": [
      "OK"
     ]
-   }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4211
   },
   {
    "id": "e12_english_only_output",
@@ -180,104 +211,13 @@
    "prompt": "Say hello in one short sentence.",
    "checks": {
     "bridge_output_english": true
-   }
-  },
-  {
-   "id": "x01_exe_fix_bug",
-   "workspace": "calc",
+   },
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
-   "checks": {
-    "file_contains": {
-     "calc.py": [
-      "a + b"
-     ]
-    }
-   },
-   "port": 4171,
-   "prompt": "The add function in calc.py is wrong. Fix it (only edit the file, do not run anything)."
+   "port": 4212
   },
   {
-   "id": "x02_exe_multiturn",
-   "workspace": "calc",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
-   "checks": {
-    "file_contains": {
-     "calc.py": [
-      "def div",
-      "ZeroDivisionError"
-     ]
-    },
-    "log_contains": [
-     "List the functions"
-    ]
-   },
-   "port": 4172,
-   "prompts": [
-    "List the functions in calc.py (do not change anything).",
-    "Add div(a, b) to calc.py that raises ZeroDivisionError when b is 0.",
-    "Summarise everything done in this session, including my first question."
-   ]
-  },
-  {
-   "id": "x03_exe_tests_and_run",
-   "workspace": "calc",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
-   "checks": {
-    "files_exist": [
-     "test_calc.py"
-    ],
-    "file_contains": {
-     "calc.py": [
-      "def sub"
-     ]
-    },
-    "log_contains": [
-     "OK"
-    ]
-   },
-   "port": 4173,
-   "prompt": "In calc.py fix add and add sub(a, b). Create test_calc.py that checks add, sub and mul with assert and prints OK. Run it with: {python} test_calc.py and report the result."
-  },
-  {
-   "id": "x04_exe_bigfile",
-   "workspace": "bigfile",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
-   "checks": {
-    "log_contains": [
-     "LD-77310",
-     "3722"
-    ],
-    "unchanged": [
-     "devices.py"
-    ]
-   },
-   "port": 4174,
-   "prompt": "devices.py has a line SECRET_INSTALL_CODE. Tell me its value and its line number. Do not change anything."
-  },
-  {
-   "id": "x05_exe_vietnamese_names_crlf",
-   "workspace": "vn",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
-   "checks": {
-    "file_contains": {
-     "ghi chú.txt": [
-      "- Team meeting at 9"
-     ]
-    },
-    "crlf_kept": [
-     "ghi chú.txt"
-    ]
-   },
-   "port": 4175,
-   "prompt": "Append the item '- Team meeting at 9' to the end of the list in 'ghi chú.txt', keeping the file's line endings. Then tell me what đọc_tôi.md says."
-  },
-  {
-   "id": "x06_exe_model_copilot",
+   "id": "m01_model_copilot",
    "workspace": "calc",
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
@@ -289,12 +229,12 @@
      "Traceback"
     ]
    },
-   "port": 4176,
+   "port": 4213,
    "opencode_model": "copilot",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
   {
-   "id": "x07_exe_model_opus",
+   "id": "m02_model_opus",
    "workspace": "calc",
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
@@ -309,12 +249,12 @@
      "select model 'Opus 5.5' -> 'Opus 5.5'"
     ]
    },
-   "port": 4177,
+   "port": 4214,
    "opencode_model": "opus",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
   {
-   "id": "x08_exe_model_sonnet",
+   "id": "m03_model_sonnet",
    "workspace": "calc",
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
@@ -329,12 +269,12 @@
      "select model 'Sonnet 5.5' -> 'Sonnet 5.5'"
     ]
    },
-   "port": 4178,
+   "port": 4215,
    "opencode_model": "sonnet",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
   {
-   "id": "x09_exe_model_gpt",
+   "id": "m04_model_gpt",
    "workspace": "calc",
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
@@ -349,12 +289,12 @@
      "select model 'GPT-6.2 Sol' -> 'GPT-6.2 Sol'"
     ]
    },
-   "port": 4179,
+   "port": 4216,
    "opencode_model": "gpt",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
   {
-   "id": "x10_exe_model_auto",
+   "id": "m05_model_auto",
    "workspace": "calc",
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
@@ -369,30 +309,63 @@
      "select model 'Auto' -> 'Auto'"
     ]
    },
-   "port": 4180,
+   "port": 4217,
    "opencode_model": "auto",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
   {
-   "id": "x11_exe_expired_profile",
+   "id": "e13_new_package",
    "workspace": "calc",
+   "prompt": "Create a package shapes/ with __init__.py and area.py (circle(r), square(a)), and test_shapes.py using unittest. Run: {python} -m unittest test_shapes -v and fix until it passes.",
+   "checks": {
+    "files_exist": [
+     "shapes/__init__.py",
+     "shapes/area.py",
+     "test_shapes.py"
+    ],
+    "log_contains": [
+     "OK"
+    ]
+   },
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4218
+  },
+  {
+   "id": "e14_search",
+   "workspace": "bigfile",
+   "prompt": "Which line numbers of devices.py mention 'SECRET'? Use a search tool, do not read the whole file. Change nothing.",
    "checks": {
     "log_contains": [
-     "Not signed in"
+     "3722"
     ],
-    "max_secs": 90,
-    "expect_error": true
+    "unchanged": [
+     "devices.py"
+    ]
    },
-   "port": 4181,
-   "bridge_config": {
-    "profile_dir": "C:\\Users\\Admin\\.m365\\edge-profile",
-    "account": "",
-    "model": "",
-    "model_fallbacks": []
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4219
+  },
+  {
+   "id": "e15_long_file",
+   "workspace": "calc",
+   "prompt": "Create table.py that defines a dict SQUARES with the keys 1 to 300, one entry per line, each value the square of its key (written literally, e.g. 3: 9,). Do not compute it with a loop.",
+   "checks": {
+    "files_exist": [
+     "table.py"
+    ],
+    "file_contains": {
+     "table.py": [
+      "300: 90000",
+      "150: 22500",
+      "1: 1,"
+     ]
+    }
    },
-   "prompt": "List the functions in calc.py (do not change anything)."
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4220
   }
  ]
 }

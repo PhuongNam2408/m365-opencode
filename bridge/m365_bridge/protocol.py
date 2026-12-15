@@ -211,6 +211,10 @@ Rules:
 - Argument names must be exactly the ones listed below. Required arguments are marked *.
 - Several independent tool blocks may go in one reply (each in its own code block). After the last one, stop.
 - Results arrive as [[RESULT <tool> <id>]] ... [[END RESULT]]. Then continue the task.
+- When the user asks you to change, add or create something in files, DO it with the tools (edit/write) in
+  this reply; never only show the code. Each user message is a new request: a limit in an earlier one ("do not
+  change anything") does not carry over.
+- Answer in the language the user writes in.
 - When the task is done (or you need the user), answer normally with no tool block.
 - Never claim you ran a tool or saw a result you have not received.
 """

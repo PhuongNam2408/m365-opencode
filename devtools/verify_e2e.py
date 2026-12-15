@@ -49,8 +49,7 @@ def check(case, d: Path):
         if b.count(b"\n") != b.count(b"\r\n"):
             errs.append(f"{f} has bare LF line endings")
     if ch.get("bridge_output_english"):
-        out = (d / "bridge.log").read_text(encoding="utf-8", errors="replace") if (d / "bridge.log").exists() else ""
-        if VI.search(out):
+        if VI.search(blog):
             errs.append("bridge console output has Vietnamese")
     return errs, res
 
