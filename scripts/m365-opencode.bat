@@ -1,6 +1,6 @@
 @echo off
-rem m365-opencode: mo OpenCode dung Copilot M365. Tu chay m365-bridge (cua so thu nho) neu chua chay.
-rem Dung giong opencode:  m365-opencode  |  m365-opencode run "..."  |  m365-opencode D:\du-an
+rem m365-opencode from source: OpenCode with Copilot M365; starts m365-bridge (minimized window) when needed.
+rem Same arguments as opencode:  m365-opencode  |  m365-opencode run "..."  |  m365-opencode D:\project
 setlocal
 set "ROOT=%~dp0.."
 set "OC=%ROOT%\tools\opencode\opencode.exe"
@@ -9,16 +9,16 @@ set "CONF=%USERPROFILE%\.config\opencode\opencode.jsonc"
 if not exist "%CONF%" (
   mkdir "%USERPROFILE%\.config\opencode" 2>nul
   copy "%ROOT%\config\opencode.jsonc" "%CONF%" >nul
-  echo Da tao cau hinh OpenCode: %CONF%
+  echo Created the OpenCode config: %CONF%
 )
 call :ready && goto run
-echo Dang mo m365-bridge (Copilot qua Edge an)...
+echo Starting m365-bridge (Copilot through a hidden Edge)...
 start "m365-bridge" /min cmd /c ""%~dp0m365-bridge.bat" serve"
 for /l %%i in (1,1,90) do (
   call :ready && goto run
   >nul timeout /t 2
 )
-echo m365-bridge chua san sang. Xem cua so "m365-bridge" (co the can: m365-bridge login).
+echo m365-bridge is not ready. Check the "m365-bridge" window (you may need: m365-bridge login).
 exit /b 1
 :run
 "%OC%" %*

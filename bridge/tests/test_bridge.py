@@ -234,7 +234,7 @@ class CliTests(unittest.TestCase):
             r = subprocess.run([sys.executable, "-m", "m365_bridge"] + args, capture_output=True, env=env,
                                cwd=str(Path(__file__).resolve().parent.parent), timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
-        self.assertIn("cửa sổ Edge".encode("utf-8"), subprocess.run(
+        self.assertIn(b"show the Edge window", subprocess.run(
             [sys.executable, "-m", "m365_bridge", "serve", "--help"], capture_output=True, env=env,
             cwd=str(Path(__file__).resolve().parent.parent), timeout=60).stdout)
 

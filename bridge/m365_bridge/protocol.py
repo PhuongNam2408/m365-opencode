@@ -42,11 +42,12 @@ def decode_indent(text: str) -> str:
 
 
 def _strip_fences(lines: list) -> list:
+    """Drop a stray ``` line at the start or end of a value (the block's own fence); ~~~ lines are content."""
     out = list(lines)
-    while out and out[0].strip().startswith(("```", "~~~")):
+    while out and out[0].strip().startswith("```"):
         out.pop(0)
-    while out and out[-1].strip().startswith(("```", "~~~")):
-        if sum(1 for x in out if x.strip().startswith(("```", "~~~"))) % 2 == 0:
+    while out and out[-1].strip().startswith("```"):
+        if sum(1 for x in out if x.strip().startswith("```")) % 2 == 0:
             break
         out.pop()
     return out

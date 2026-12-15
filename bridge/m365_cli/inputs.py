@@ -40,12 +40,12 @@ def _read_mention(ws: Workspace, path: str, per_file: int) -> str:
     except ToolError as ex:
         raise ValueError(str(ex))
     if not p.is_file():
-        raise ValueError("không tìm thấy file")
+        raise ValueError("file not found")
     size = p.stat().st_size
     with open(p, "rb") as f:
         data = f.read(per_file * 4 + 1)
     if b"\0" in data[:8192]:
-        raise ValueError("file nhị phân, bỏ qua")
+        raise ValueError("binary file, skipped")
     lines = 0
     with open(p, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -54,8 +54,8 @@ def _read_mention(ws: Workspace, path: str, per_file: int) -> str:
         lines += 1
     text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")    # a Windows file's CRLF: plain lines
     if len(text) > per_file or size > len(data):
-        text = text[:per_file] + f"\n(đã cắt: chỉ gửi {per_file} ký tự đầu của file; dùng read_file để đọc tiếp)"
-    return f"\n--- @{path} ({lines} dòng) ---\n{text}\n--- hết @{path} ---\n"
+        text = text[:per_file] + f"\n(cut: only the first {per_file} characters of the file were sent)"
+    return f"\n--- @{path} ({lines} lines) ---\n{text}\n--- end of @{path} ---\n"
 
 
 def expand_mentions(text: str, ws: Workspace, per_file: int = 20000) -> tuple[str, list[str]]:
@@ -93,9 +93,9 @@ def make_recap(text: str) -> str:
 def part_prefix(i: int, n: int, recap: str = "") -> str:
     if i == n:
         if recap:
-            return f"[PHẦN {n}/{n} — đây là phần cuối. Nhắc lại yêu cầu gốc: «{recap}» — hãy thực hiện yêu cầu]\n"
-        return f"[PHẦN {n}/{n} — đây là phần cuối, hãy thực hiện yêu cầu]\n"
-    return f'[PHẦN {i}/{n} — chỉ ghi nhận, CHƯA trả lời; trả lời đúng một câu "Đã nhận phần {i}/{n}"]\n'
+            return f"[PART {n}/{n}: the last part. The original request again: «{recap}». Now carry out the request]\n"
+        return f"[PART {n}/{n}: the last part. Now carry out the request]\n"
+    return f'[PART {i}/{n}: just take it in, do NOT answer yet; reply with exactly "Received part {i}/{n}"]\n'
 
 
 def _chunks(text: str, cap: int) -> list[str]:

@@ -58,10 +58,10 @@ def ensure_config(port: int) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         text = src.read_text(encoding="utf-8").replace("http://127.0.0.1:4143/v1", f"http://127.0.0.1:{port}/v1")
         target.write_text(text, encoding="utf-8")
-        print(f"Đã tạo cấu hình OpenCode cho Copilot: {target}")
+        print(f"Created the OpenCode config for Copilot: {target}")
     elif '"m365"' not in existing.read_text(encoding="utf-8", errors="replace"):
-        print(f"Lưu ý: {existing} chưa có provider \"m365\". Chép phần \"providers\" từ {src} vào đó "
-              "(hoặc xóa file để m365-opencode tạo lại).")
+        print(f"Note: {existing} has no \"m365\" provider. Copy the \"providers\" section from {src} into it "
+              "(or delete the file and m365-opencode creates it again).")
     return target
 
 
@@ -76,17 +76,17 @@ def start_bridge(port: int) -> bool:
         kw = {"creationflags": subprocess.CREATE_NEW_CONSOLE, "startupinfo": si}
     else:
         kw = {"start_new_session": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-    print("Đang mở m365-bridge (Copilot qua Edge chạy ẩn, cửa sổ thu nhỏ \"m365-bridge\")…", flush=True)
+    print("Starting m365-bridge (Copilot through a hidden Edge; minimized window \"m365-bridge\")...", flush=True)
     proc = subprocess.Popen(cmd, **kw)
     end = time.time() + READY_WAIT
     while time.time() < end:
         if _health(port):
             return True
         if proc.poll() is not None:
-            print("m365-bridge dừng ngay khi khởi động. Nếu chưa đăng nhập, chạy: m365-opencode login")
+            print("m365-bridge stopped while starting. If you have not signed in yet, run: m365-opencode login")
             return False
         time.sleep(1)
-    print("m365-bridge chưa sẵn sàng sau 3 phút: xem cửa sổ \"m365-bridge\".")
+    print("m365-bridge is not ready after 3 minutes: check the \"m365-bridge\" window.")
     return False
 
 
@@ -95,7 +95,7 @@ def launch(argv: list) -> int:
     port = int(os.environ.get("M365_BRIDGE_PORT", PORT))
     oc = find_opencode()
     if not oc:
-        print("Không tìm thấy opencode.exe (cài lại m365-opencode, hoặc cài OpenCode và thêm vào PATH).")
+        print("opencode.exe not found (reinstall m365-opencode, or install OpenCode and put it on PATH).")
         return 1
     if not os.environ.get("M365_OPENCODE_SKIP_CONFIG"):        # tests: the project folder brings its own config
         ensure_config(port)

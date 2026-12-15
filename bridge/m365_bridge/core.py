@@ -194,7 +194,7 @@ class Bridge:
         if "<message>" in user:
             user = user.split("<message>", 1)[1].split("</message>", 1)[0]
         line = " ".join(user.split())
-        return (line[:57] + "…") if len(line) > 60 else (line or "Phiên mới")
+        return (line[:57] + "…") if len(line) > 60 else (line or "New session")
 
     @staticmethod
     def _recap(rest: list) -> str:

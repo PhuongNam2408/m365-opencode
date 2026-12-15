@@ -43,9 +43,9 @@ class FakeBackend(Backend):
             if data.get("max_message_chars"):
                 self.max_message_chars = int(data["max_message_chars"])
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
-            raise BackendError(f"Kịch bản backend giả không đọc được ({script_path}): {ex}")
+            raise BackendError(f"Cannot read the fake backend script ({script_path}): {ex}")
         if not self.replies:
-            raise BackendError(f"Kịch bản backend giả rỗng: {script_path}")
+            raise BackendError(f"The fake backend script is empty: {script_path}")
         self.sent = []
         self.pos = 0
 

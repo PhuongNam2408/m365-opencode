@@ -1,7 +1,7 @@
-; m365-opencode — bộ cài cho Windows (NSIS 3, Unicode). Cài theo người dùng: không cần quyền admin.
+; m365-opencode - Windows installer (NSIS 3, Unicode). Per-user install: no admin rights needed.
 ; Build: dist\m365-opencode (PyInstaller) and opencode.exe:
 ;   makensis -DVERSION=0.1.0 -DOPENCODE=..\dist\opencode.exe packaging\installer.nsi
-; Kết quả: dist\m365-opencode-setup-<VERSION>.exe
+; Output: dist\m365-opencode-setup-<VERSION>.exe
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
@@ -37,12 +37,12 @@ VIAddVersionKey "LegalCopyright" "PhuongNam2408"
 !include "WinMessages.nsh"
 
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Cài đặt ${APP} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "m365-opencode = OpenCode (trợ lý lập trình trong terminal) dùng Microsoft 365 Copilot qua Microsoft Edge làm model.$\r$\n$\r$\nBộ cài chép chương trình vào thư mục của bạn (không cần quyền admin), thêm vào PATH và tạo lối tắt trong Start Menu.$\r$\n$\r$\nCần có: Windows 10/11, Microsoft Edge, tài khoản Microsoft 365 có Copilot."
-!define MUI_FINISHPAGE_TITLE "Đã cài xong ${APP}"
-!define MUI_FINISHPAGE_TEXT "Mở một cửa sổ terminal MỚI rồi gõ:$\r$\n$\r$\n    m365-opencode login    (lần đầu: đăng nhập Copilot trong Edge)$\r$\n    m365-opencode          (trong thư mục dự án của bạn)$\r$\n$\r$\nĐăng nhập Edge và log ở %USERPROFILE%\.m365, cấu hình OpenCode ở %USERPROFILE%\.config\opencode; cả hai được giữ lại khi gỡ cài đặt."
+!define MUI_WELCOMEPAGE_TITLE "Install ${APP} ${VERSION}"
+!define MUI_WELCOMEPAGE_TEXT "m365-opencode is OpenCode (a coding assistant in the terminal) using Microsoft 365 Copilot through Microsoft Edge as its model.$\r$\n$\r$\nSetup copies the program into your user folder (no admin rights needed), adds it to PATH and creates Start Menu shortcuts.$\r$\n$\r$\nRequires: Windows 10/11, Microsoft Edge, a Microsoft 365 account with Copilot."
+!define MUI_FINISHPAGE_TITLE "${APP} is installed"
+!define MUI_FINISHPAGE_TEXT "Open a NEW terminal window and type:$\r$\n$\r$\n    m365-opencode login    (first time: sign in to Copilot in Edge)$\r$\n    m365-opencode          (in your project folder)$\r$\n$\r$\nThe Edge sign-in and logs are in %USERPROFILE%\.m365, the OpenCode config in %USERPROFILE%\.config\opencode; both are kept when you uninstall."
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Đăng nhập Copilot ngay (m365-opencode login)"
+!define MUI_FINISHPAGE_RUN_TEXT "Sign in to Copilot now (m365-opencode login)"
 !define MUI_FINISHPAGE_RUN_FUNCTION RunLogin
 
 !insertmacro MUI_PAGE_WELCOME
@@ -51,7 +51,7 @@ VIAddVersionKey "LegalCopyright" "PhuongNam2408"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Vietnamese"
+!insertmacro MUI_LANGUAGE "English"
 
 Function RunLogin
   Exec '"$SYSDIR\cmd.exe" /k ""$INSTDIR\m365-opencode.exe" login"'
@@ -69,7 +69,7 @@ Section "m365-opencode" SecMain
   nsExec::ExecToStack '"$SYSDIR\cmd.exe" /c tasklist /FI "IMAGENAME eq m365-opencode.exe" | find /I "m365-opencode.exe"'
   Pop $0
   ${If} $0 == 0
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "m365-opencode đang chạy. Hãy đóng mọi cửa sổ m365-opencode và m365-bridge rồi bấm OK." IDOK +2
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "m365-opencode is running. Close every m365-opencode and m365-bridge window, then press OK." IDOK +2
     Abort
   ${EndIf}
 
@@ -99,7 +99,7 @@ Section "m365-opencode" SecMain
   nsExec::ExecToLog `${PS} "${PS_OPEN} if ($$a -notcontains $$d) { $$k.SetValue('Path', (($$a + $$d) -join ';'), 'ExpandString') }; exit 0"`
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Không thêm được $INSTDIR vào PATH (mã $0).$\r$\nHãy tự thêm thư mục này vào biến môi trường Path của tài khoản."
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Could not add $INSTDIR to PATH (code $0).$\r$\nAdd this folder to your user Path environment variable yourself."
   ${Else}
     SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
   ${EndIf}
@@ -107,9 +107,9 @@ Section "m365-opencode" SecMain
   ; Start Menu
   CreateDirectory "$SMPROGRAMS\${APP}"
   SetOutPath "$PROFILE"
-  CreateShortcut "$SMPROGRAMS\${APP}\m365-opencode (terminal).lnk" "$SYSDIR\cmd.exe" '/k echo m365-opencode: cd vao thu muc du an cua ban, roi go  m365-opencode' "$INSTDIR\m365-opencode.exe" 0
-  CreateShortcut "$SMPROGRAMS\${APP}\m365-opencode login (đăng nhập Copilot).lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\m365-opencode.exe" login"' "$INSTDIR\m365-opencode.exe" 0
-  CreateShortcut "$SMPROGRAMS\${APP}\Gỡ cài đặt m365-opencode.lnk" "$INSTDIR\uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\${APP}\m365-opencode (terminal).lnk" "$SYSDIR\cmd.exe" '/k echo m365-opencode: cd into your project folder, then type  m365-opencode' "$INSTDIR\m365-opencode.exe" 0
+  CreateShortcut "$SMPROGRAMS\${APP}\m365-opencode login (sign in to Copilot).lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\m365-opencode.exe" login"' "$INSTDIR\m365-opencode.exe" 0
+  CreateShortcut "$SMPROGRAMS\${APP}\Uninstall m365-opencode.lnk" "$INSTDIR\uninstall.exe"
 SectionEnd
 
 Section "Uninstall"

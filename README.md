@@ -1,32 +1,40 @@
 # m365-opencode
 
-[OpenCode](https://github.com/anomalyco/opencode) (submodule `opencode/`) làm giao diện, **Microsoft 365 Copilot** làm
-"LLM": `bridge/` là một endpoint kiểu OpenAI chạy trên máy (`http://127.0.0.1:4143/v1`), điều khiển Copilot qua
-Microsoft Edge (Playwright). Đăng nhập một lần trong Edge có giao diện; sau đó Edge chạy ẩn.
+[OpenCode](https://github.com/anomalyco/opencode) (submodule `opencode/`) as the front end, **Microsoft 365 Copilot**
+as the model: `bridge/` is a local OpenAI-compatible endpoint (`http://127.0.0.1:4143/v1`) that drives Copilot in
+Microsoft Edge (Playwright). You sign in once in a visible Edge window; after that Edge runs hidden.
 
 ```
-OpenCode ──OpenAI chat/completions──▶ m365-bridge ──Playwright──▶ Edge (ẩn) ──▶ m365.cloud.microsoft/chat
+OpenCode --OpenAI chat/completions--> m365-bridge --Playwright--> Edge (hidden) --> m365.cloud.microsoft/chat
 ```
 
-## Cài và chạy (Windows)
-**Người dùng:** tải `m365-opencode-setup-<version>.exe` ở trang Releases, cài, rồi trong terminal mới:
-`m365-opencode login` (một lần, đăng nhập trong Edge) và `m365-opencode` trong thư mục dự án.
-`m365-opencode` nhận mọi tham số của `opencode` (ví dụ `m365-opencode run "..."`); nó tự mở m365-bridge trong một
-cửa sổ thu nhỏ nếu bridge chưa chạy, và tạo cấu hình OpenCode `%USERPROFILE%\.config\opencode\opencode.jsonc` lần đầu.
+## Install and run (Windows)
+**Users:** download `m365-opencode-setup-<version>.exe` from Releases and install it (no admin rights needed). Then, in
+a new terminal: `m365-opencode login` (once, sign in in Edge) and `m365-opencode` in your project folder.
+`m365-opencode` takes every `opencode` argument (for example `m365-opencode run "..."`); it starts m365-bridge in a
+minimized window when it is not running, and creates the OpenCode config
+`%USERPROFILE%\.config\opencode\opencode.jsonc` the first time.
 
-**Từ source:** `python -m venv .venv`, `.venv\Scripts\pip install -r bridge\requirements.txt`, rồi
-`scripts\m365-bridge.bat login`, `scripts\m365-bridge.bat serve`, và chạy `opencode` với `config\opencode.jsonc`.
+**From source:** `python -m venv .venv`, `.venv\Scripts\pip install -r bridge\requirements.txt`, then
+`scripts\m365-bridge.bat login`, and `scripts\m365-opencode.bat` (needs `tools\opencode\opencode.exe` or `opencode`
+on PATH).
 
-**Build:** GitHub Actions (`.github/workflows/windows.yml`) chạy unit test, build `m365-opencode.exe` (PyInstaller), lấy
-`opencode.exe` của OpenCode, đóng bộ cài NSIS, cài/gỡ thử im lặng, và tạo Release khi `VERSION` mới.
+**Build:** GitHub Actions (`.github/workflows/windows.yml`, run by hand or by a commit message containing `[build]`)
+runs the unit tests, builds `m365-opencode.exe` (PyInstaller), adds OpenCode's `opencode.exe`, makes the NSIS
+installer, installs and uninstalls it silently, and publishes a Release when `VERSION` is new.
 
-## Cách hoạt động
-- Copilot không có tool calling: bridge dạy Copilot viết khối `[[TOOL tên]] … [[END]]` (mỗi khối trong một code
-  block), đọc lại thành `tool_calls` cho OpenCode; kết quả tool gửi lại dạng `[[RESULT …]]`.
-- OpenCode gửi cả lịch sử mỗi lần; bridge nhớ chat Copilot nào đã thấy gì và chỉ gửi phần mới. Không khớp (phiên mới,
-  sau compaction, bridge khởi động lại) thì mở chat mới và gửi lại lịch sử.
-- Tiêu đề phiên do bridge tự đặt (không tốn lượt Copilot).
-- Tin nhắn dài hơn giới hạn ô chat được chia nhiều phần.
-- Phần lõi Edge (đăng nhập, chọn model, hết lượt model, log) lấy từ m365-cli (`bridge/m365_cli`).
+## How it works
+- Copilot has no tool calling: the bridge teaches Copilot to write `[[TOOL name]] ... [[END]]` blocks (each in a code
+  block) and turns them into `tool_calls` for OpenCode; tool results go back as `[[RESULT ...]]` blocks.
+- OpenCode sends the whole history every time; the bridge remembers what each Copilot chat has seen and sends only
+  the new messages. When nothing matches (a new session, after compaction, a bridge restart) it opens a new chat and
+  replays the history (older tool results shortened).
+- Session titles are made locally (no Copilot round trip); long messages are split into parts.
+- Stopping a request in OpenCode stops Copilot's answer; a Copilot page failure restarts the browser once; a chat moves
+  to a fresh one after 150 turns.
+- The Edge core (sign-in, model choice, model quota handling, logs) comes from m365-cli (`bridge/m365_cli`).
 
-Trạng thái: **spike** — đã chạy thật trên Windows với Copilot thật (đọc/sửa/tạo file, chạy lệnh, nhiều tool một lượt).
+## Tests
+- `cd bridge && python -m unittest discover -s tests` - unit tests (protocol, conversation mapping, HTTP/SSE,
+  launcher, English-only user text, installer script).
+- Real end-to-end runs on Windows against real Copilot: see `testplans/opencode_e2e.json`.

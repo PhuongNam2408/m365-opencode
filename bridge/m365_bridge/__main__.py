@@ -22,7 +22,7 @@ from .server import Worker, serve
 DEFAULT_PORT = 4143
 # OpenCode model id -> Copilot model picker name ("" = "model"/"model_fallbacks" from the config)
 DEFAULT_MODELS = {"copilot": "", "opus": "Opus 5.5", "sonnet": "Sonnet 5.5", "gpt": "GPT-6.2 Sol", "auto": "Auto"}
-VERSION = "0.1.0"
+VERSION = "1.1.0"
 
 
 def load_config(path: str | None) -> dict:
@@ -31,7 +31,7 @@ def load_config(path: str | None) -> dict:
         if p.is_file():
             return json.loads(p.read_text(encoding="utf-8-sig"))
         if path:
-            raise SystemExit(f"Không đọc được file cấu hình {p}")
+            raise SystemExit(f"Cannot read the config file {p}")
     return {}
 
 
@@ -63,8 +63,32 @@ def cmd_login(cfg: dict) -> int:
         be.login()
     finally:
         be.close()
-    print("Xong. Từ giờ chỉ cần chạy: m365-opencode (trong thư mục dự án).")
+    print("Done. From now on just run: m365-opencode (in your project folder).")
     return 0
+
+
+def _startup_watchdog(secs: int):
+    """If opening Copilot takes longer than `secs`, say so on the console and write every thread's stack into the
+    log (where it is stuck), then keep waiting. Returns the function that cancels it."""
+    import faulthandler
+    import threading
+    path = log.current_path()
+    fh = open(path, "a", encoding="utf-8") if path else None
+    done = threading.Event()
+
+    def report():
+        if done.wait(secs):
+            return
+        print(f"Still opening Copilot after {secs} s. Details for a bug report are in the log: {path}", flush=True)
+        log.get("bridge").warning("start-up slower than %ss: thread stacks follow", secs)
+        if fh:
+            faulthandler.dump_traceback(file=fh, all_threads=True)
+            fh.flush()
+    threading.Thread(target=report, daemon=True, name="startup-watchdog").start()
+
+    def cancel():
+        done.set()
+    return cancel
 
 
 def cmd_serve(cfg: dict, args) -> int:
@@ -73,39 +97,43 @@ def cmd_serve(cfg: dict, args) -> int:
 
     def factory():
         be = make_backend(cfg, headless=headless, model=args.model)
-        be.new_chat()                                   # sign-in check + model choice before taking requests
+        watchdog = _startup_watchdog(int(cfg.get("startup_report_sec", 90)))
+        try:
+            be.new_chat()                               # sign-in check + model choice before taking requests
+        finally:
+            watchdog()
         if getattr(be, "model_warning", None):
-            print("Cảnh báo:", be.model_warning)
-        print(f"Copilot sẵn sàng · model: {getattr(be, 'current_model', '') or 'mặc định'}")
+            print("Warning:", be.model_warning)
+        print(f"Copilot ready · model: {getattr(be, 'current_model', '') or 'default'}")
         bridge = Bridge(be, models)
         bridge.fresh = True
         return bridge
 
     worker = Worker(factory)
     worker.start()
-    print("Đang mở Copilot (Edge " + ("ẩn" if headless else "hiện") + ")…")
+    print("Opening Copilot (Edge " + ("hidden" if headless else "visible") + ")...")
     try:
         worker.ready.result()
     except BackendError as ex:
-        print("Lỗi:", ex)
-        if "login" in str(ex).lower() or "đăng nhập" in str(ex).lower():
-            print("Chạy: m365-opencode login   (đăng nhập một lần trong cửa sổ Edge)")
+        print("Error:", ex)
+        if "login" in str(ex).lower() or "sign" in str(ex).lower():
+            print("Run: m365-opencode login   (sign in once in the Edge window)")
         return 1
     port = args.port or int(cfg.get("port", DEFAULT_PORT))
     try:
         httpd = serve(worker, "127.0.0.1", port, list(models))
     except OSError as ex:
-        print(f"Không mở được cổng {port} ({ex}). Có thể một m365-bridge khác đang chạy; "
-              f"hoặc đặt \"port\" khác trong bridge.json (và M365_BRIDGE_PORT cho m365-opencode).")
+        print(f"Cannot open port {port} ({ex}). Another m365-bridge may be running; "
+              f"or set another \"port\" in bridge.json (and M365_BRIDGE_PORT for m365-opencode).")
         worker.submit(lambda b: b.backend.close()).result(timeout=15)
         worker.stop()
         return 1
-    print(f"m365-bridge {VERSION} đang chạy: http://127.0.0.1:{port}/v1   (Ctrl+C để dừng)")
+    print(f"m365-bridge {VERSION} running: http://127.0.0.1:{port}/v1   (Ctrl+C to stop)")
     print(f"Log: {log.current_path()}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("Dừng.")
+        print("Stopped.")
     finally:
         httpd.server_close()
         done = worker.submit(lambda b: b.backend.close())
@@ -133,6 +161,7 @@ def _utf8_output() -> None:
 
 def main(argv=None) -> int:
     _utf8_output()
+    log.VERSION = VERSION
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] not in ("serve", "login", "-h", "--help", "--bridge-version"):
         from .launcher import launch
@@ -143,8 +172,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="m365-opencode", description=__doc__.splitlines()[0])
     ap.add_argument("command", choices=["serve", "login"])
     ap.add_argument("--port", type=int, default=0)
-    ap.add_argument("--show", action="store_true", help="hiện cửa sổ Edge (mặc định chạy ẩn)")
-    ap.add_argument("-m", "--model", default=None, help="model Copilot (vd: Opus 5.5, GPT-6.2 Sol, Auto)")
+    ap.add_argument("--show", action="store_true", help="show the Edge window (hidden by default)")
+    ap.add_argument("-m", "--model", default=None, help="Copilot model (e.g. Opus 5.5, GPT-6.2 Sol, Auto)")
     ap.add_argument("--config", default=None)
     args = ap.parse_args(argv)
     cfg = load_config(args.config)

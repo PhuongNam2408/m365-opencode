@@ -64,7 +64,7 @@ class Backend:
         raise NotImplementedError
 
     def set_model(self, name: str) -> str:
-        raise BackendError("Backend này không hỗ trợ đổi model.")
+        raise BackendError("This backend cannot change models.")
 
     def use_next_model(self):
         """Switch to the next fallback model for the next new_chat(); None when there is none."""
@@ -79,7 +79,7 @@ class Backend:
     def spawn_child(self) -> "Backend":
         """A second, independent conversation (a child tab) for a subagent, already on a new chat.
         Closing the child must not affect this backend."""
-        raise BackendError("Backend này không hỗ trợ subagent.")
+        raise BackendError("This backend does not support subagents.")
 
     def stop(self) -> None:
         """Interrupt the reply being generated, if any."""

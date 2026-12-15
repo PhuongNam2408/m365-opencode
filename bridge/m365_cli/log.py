@@ -25,7 +25,7 @@ CONTENT_CHARS = 300                                 # DEBUG: characters kept of 
 LEVELS = {"DEBUG": logging.DEBUG, "INFO": logging.INFO, "WARNING": logging.WARNING}
 SECRET_KEY_RE = re.compile(r"token|password|secret|cookie|key", re.I)
 URL_PASSWORD_RE = re.compile(r"(://[^/\s:@]+:)[^/\s@]+@")
-LOG_OFF = "chương trình vẫn chạy nhưng không ghi log"
+LOG_OFF = "the program keeps running without a log"
 _OFF = logging.CRITICAL + 10                        # no file log: nothing is even formatted
 
 _root = logging.getLogger("m365")
@@ -40,7 +40,7 @@ def _say(text: str) -> None:
     """One console warning (yellow), never an exception."""
     try:
         from .confirm import c
-        print(c("Cảnh báo: " + text, "33"), flush=True)
+        print(c("Warning: " + text, "33"), flush=True)
     except Exception:  # noqa: BLE001 - a console that cannot print either
         pass
 
@@ -54,7 +54,7 @@ class _FileHandler(logging.FileHandler):
         err = sys.exc_info()[1]
         if isinstance(err, UnicodeError) or not isinstance(err, (OSError, ValueError)) or self is not _handler:
             return
-        _disable(f"không ghi được vào file log {self.baseFilename} ({err})")
+        _disable(f"cannot write the log file {self.baseFilename} ({err})")
 
 
 def _disable(why: str) -> None:
@@ -100,7 +100,7 @@ def setup(user_dir: Path, level: str = "INFO", path: Path | None = None) -> Path
             path.parent.mkdir(parents=True, exist_ok=True)
         handler = _FileHandler(str(path), mode="a", encoding="utf-8", errors="backslashreplace")
     except OSError as ex:
-        _say(f"không tạo được file log trong {folder or Path(path).parent} ({ex}); {LOG_OFF}.")
+        _say(f"cannot create a log file in {folder or Path(path).parent} ({ex}); {LOG_OFF}.")
         return None
     global _handler
     handler.setFormatter(_Formatter())
@@ -221,18 +221,17 @@ def report(area: str, message: str, exc: BaseException | None = None) -> str:
 
 
 def error_line(area: str, text: str, exc: BaseException | None = None) -> str:
-    """The console line of an error the user sees: `text (mã E…)`, the same code on its ERROR log line."""
-    return f"{text} (mã {report(area, text, exc)})"
+    """The console line of an error the user sees: `text (code E…)`, the same code on its ERROR log line."""
+    return f"{text} (code {report(area, text, exc)})"
 
 
 def unexpected(exc: BaseException, area: str = "agent") -> str:
     """An exception nobody expected (a bug): logged with its traceback under a code; returns the console message."""
     first = ((getattr(exc, "log_text", None) or str(exc)).strip().splitlines() or [""])[0]
     one = _one_line(f"{type(exc).__name__}: {first}" if first else type(exc).__name__)[:200]
-    code = report(area, f"Lỗi không mong muốn: {one}", exc)
+    code = report(area, f"Unexpected error: {one}", exc)
     where = current_path()
-    return (f"Lỗi không mong muốn (mã {code}): {one}. Chi tiết trong log: {where or '(không có file log)'}. "
-            f'Chạy "m365-cli bugreport" để gom thông tin.')
+    return (f"Unexpected error (code {code}): {one}. Details in the log: {where or '(no log file)'}.")
 
 
 def clip(text) -> str:
@@ -270,12 +269,12 @@ def build_id() -> str:
 
 def running_from() -> str:
     from . import paths
-    return f"m365-cli.exe {sys.executable}" if paths._frozen() else f"mã nguồn {paths.app_dir()}"
+    return f"exe {sys.executable}" if paths._frozen() else f"source {paths.app_dir()}"
 
 
 def about_head() -> str:
-    """`m365-cli 2.0 (bản …) · Python … · <OS>`: who wrote a log or a bug report."""
-    return f"m365-cli {VERSION} (bản {build_id()}) · Python {platform.python_version()} · {platform.platform()}"
+    """`m365-opencode bridge core 1.1.0 (build …) · Python … · <OS>`: who wrote a log or a bug report."""
+    return f"m365-opencode bridge core {VERSION} (build {build_id()}) · Python {platform.python_version()} · {platform.platform()}"
 
 
 def config_json(cfg: dict) -> str:
@@ -293,37 +292,37 @@ def started(cfg: dict, args=None, root: Path | None = None, extra: str = "") -> 
         pass
     if root is not None:
         try:
-            parts.append(f"dự án {root} (khóa {paths.project_key(root)}, kho {paths.project_store(root)})")
+            parts.append(f"project {root} (key {paths.project_key(root)}, store {paths.project_store(root)})")
         except OSError:
             pass
     try:
-        parts.append(f"thư mục người dùng {paths.user_dir()}")
+        parts.append(f"user folder {paths.user_dir()}")
     except OSError:
         pass
     if args is not None:
         flags = {k: getattr(args, k, None) for k in ("command", "model", "resume", "new", "yes", "shell", "headless")}
         prompt = getattr(args, "prompt", None)
-        parts.append("lệnh " + " ".join(f"{k}={v}" for k, v in flags.items() if v not in (None, False))
-                     + (f" -p ({len(prompt)} ký tự)" if prompt else "")
+        parts.append("command " + " ".join(f"{k}={v}" for k, v in flags.items() if v not in (None, False))
+                     + (f" -p ({len(prompt)} characters)" if prompt else "")
                      + (f" docs={len(args.docs)}" if getattr(args, "docs", None) else ""))
     headless = getattr(args, "headless", None)
     headless = cfg.get("headless", False) if headless is None else headless
-    parts.append(f"trình duyệt {cfg.get('browser_channel', 'msedge')}"
-                 + (" (backend giả của test)" if os.environ.get("M365_CLI_FAKE_BACKEND") else ""))
+    parts.append(f"browser {cfg.get('browser_channel', 'msedge')}"
+                 + (" (test fake backend)" if os.environ.get("M365_CLI_FAKE_BACKEND") else ""))
     try:
         parts.append(f"profile {paths.profile_dir(cfg)}")
     except OSError:
         pass
     parts.append(f"headless={headless} window={cfg.get('window', 'normal')}")
-    parts.append(f"tự động={'có' if os.environ.get('M365_CLI_UNATTENDED') == '1' else 'không'}")
+    parts.append(f"unattended={'yes' if os.environ.get('M365_CLI_UNATTENDED') == '1' else 'no'}")
     parts.append(f"log {level_for(cfg)}")
     if extra:
         parts.append(extra)
-    parts.append(f"cấu hình {config_json(cfg)}")
+    parts.append(f"config {config_json(cfg)}")
     get("start").info(" · ".join(parts))
 
 
-START_CANCELLED = "Đã hủy khi đang khởi động."
+START_CANCELLED = "Cancelled while starting."
 EXIT_CANCELLED = 130
 
 
@@ -338,7 +337,7 @@ def run(user_dir: Path, body) -> int:
         return body()
     except KeyboardInterrupt:
         try:
-            get("start").info("hủy bằng Ctrl+C khi đang khởi động")
+            get("start").info("cancelled with Ctrl+C while starting")
             print(c("\n" + START_CANCELLED, "33"))
         except KeyboardInterrupt:      # a second press while this runs: still one clean ending
             pass

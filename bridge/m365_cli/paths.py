@@ -27,29 +27,16 @@ _LOCK_BUSY = {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK}
 USER_README = """\
 # ~/.m365
 
-Thư mục này do m365-cli tạo; mọi trạng thái của công cụ nằm ở đây, KHÔNG nằm trong thư mục dự án của bạn.
+Created by m365-opencode (m365-bridge). Its state lives here, never in your project folders.
 
-- `config.json`: cấu hình chung (config.json cạnh chương trình vẫn được ưu tiên).
-- `edge-profile/`: hồ sơ Edge đã đăng nhập Copilot.
-- `logs/`: log chẩn đoán, mỗi lần chạy một file `m365-cli-<ngày>-<giờ>-<pid>.log` (giữ 30 file mới nhất, tối đa
-  50 MB); không có nội dung trò chuyện trừ khi đặt mức DEBUG.
-- `bugreports/`: các gói `m365-cli bugreport` / `/bug` (file zip để báo lỗi).
-- `skills/<tên>/SKILL.md`: skill của bạn, dùng cho mọi dự án.
-- `.m365-cli-cache/`: chỉ mục tài liệu (--docs).
-- `projects/<tên-thư-mục>-<băm>/`: kho riêng của từng dự án:
-  - `project.json`: đường dẫn thật của dự án, lần dùng cuối.
-  - `config.json`: cấu hình riêng dự án (tùy chọn: docs, read_roots, model).
-  - `MEMORY.md`: bộ nhớ dự án;  `tasks.json`: danh sách việc.
-  - `plans/`, `specs/`, `skills/`: plan, thiết kế và skill của dự án (Copilot truy cập bằng `m365:plans/...`).
-  - `sessions/<YYYYMMDD-HHMMSS>/`: log từng phiên (session.json, transcript.md, turns.jsonl, handoff.md).
-  - `*.lock`: khóa ghi, để nhiều cửa sổ m365-cli dùng chung kho an toàn (cứ để nguyên). File `.*.tmp` sót lại khi
-    tool bị tắt ngang lúc đang ghi thì xóa được.
-- `edge-profile.m365.lock` (+ `.json`): mỗi hồ sơ Edge chỉ một m365-cli dùng mỗi lúc; file này cho biết cửa sổ nào
-  đang dùng (cứ để nguyên, tiến trình bị tắt ngang cũng không làm kẹt khóa).
+- `bridge.json`: optional bridge settings (a bridge.json next to the program wins).
+- `edge-profile/`: the Edge profile signed in to Copilot.
+- `logs/`: diagnostic logs, one file per run (the newest 30 are kept, at most 50 MB); no conversation text unless
+  the log level is DEBUG.
+- `edge-profile.m365.lock` (+ `.json`): one program per Edge profile at a time; leave these files alone.
 
-Đặt biến môi trường M365_HOME để dùng thư mục khác thay cho ~/.m365 (đường dẫn tương đối tính từ thư mục người dùng);
-hồ sơ Edge khi đó cũng nằm trong thư mục ấy (trừ khi config.json đặt profile_dir). Đừng chạy m365-cli bên trong thư
-mục này: nó không phải một dự án.
+Set the environment variable M365_HOME to use another folder instead of ~/.m365 (relative paths start at your user
+folder); the Edge profile then lives there too (unless the config sets profile_dir).
 """
 
 
@@ -178,13 +165,13 @@ def file_lock(path: Path, timeout: float = 10.0):
         deadline = began + timeout
         while not _try_lock(fd):
             if time.monotonic() >= deadline:
-                log.get("store").warning(f"khóa {lock} vẫn bận sau {timeout:g}s")
-                raise StoreBusy(f"Kho dự án đang bận (một tiến trình m365-cli khác đang giữ khóa {lock}); "
-                                "thử lại sau.")
+                log.get("store").warning(f"lock {lock} still busy after {timeout:g}s")
+                raise StoreBusy(f"The store is busy (another process holds the lock {lock}); "
+                                "try again later.")
             time.sleep(LOCK_POLL)
         waited = time.monotonic() - began
         if waited > LOCK_LOG_WAIT:
-            log.get("store").info(f"chờ khóa {lock.name} {waited:.1f}s")
+            log.get("store").info(f"waited {waited:.1f}s for the lock {lock.name}")
         try:
             yield
         finally:
@@ -215,12 +202,12 @@ def user_dir() -> Path:
     except OSError as ex:
         if d.exists() and not d.is_dir():
             if base:
-                raise UserDirError(f"M365_HOME trỏ tới một file, không phải thư mục: {d}. Hãy đặt M365_HOME là một "
-                                   "thư mục (hoặc bỏ biến này để dùng ~/.m365).") from ex
-            raise UserDirError(f"{d} là một file, không phải thư mục: m365-cli cần thư mục này cho cấu hình và kho dự "
-                               "án. Hãy đổi tên file đó, hoặc đặt M365_HOME là một thư mục khác.") from ex
-        raise UserDirError(f"Không tạo được thư mục người dùng của m365-cli ({d}): {ex}. Kiểm tra quyền ghi, hoặc "
-                           "đặt M365_HOME là một thư mục khác.") from ex
+                raise UserDirError(f"M365_HOME points to a file, not a folder: {d}. Set M365_HOME to a "
+                                   "folder (or remove it to use ~/.m365).") from ex
+            raise UserDirError(f"{d} is a file, not a folder: m365-opencode needs this folder for its settings and "
+                               "logs. Rename that file, or set M365_HOME to another folder.") from ex
+        raise UserDirError(f"Cannot create the m365-opencode user folder ({d}): {ex}. Check write permissions, or "
+                           "set M365_HOME to another folder.") from ex
     readme = d / "README.md"
     if not readme.exists():
         try:
@@ -281,7 +268,7 @@ def _when(since) -> str:
     except ValueError:
         return ""
     day = time.strftime("%Y-%m-%d", t)
-    return time.strftime("%H:%M", t) + ("" if day == time.strftime("%Y-%m-%d") else time.strftime(" ngày %d/%m/%Y", t))
+    return time.strftime("%H:%M", t) + ("" if day == time.strftime("%Y-%m-%d") else time.strftime(" on %Y-%m-%d", t))
 
 
 def instance_busy_message(holder: dict) -> str:
@@ -290,16 +277,16 @@ def instance_busy_message(holder: dict) -> str:
     if holder.get("pid"):
         parts.append(f"pid {holder['pid']}")
     if holder.get("cwd"):
-        parts.append(f"thư mục {holder['cwd']}")
+        parts.append(f"folder {holder['cwd']}")
     since = _when(holder.get("since")) if holder.get("since") else ""
     if since:
-        parts.append(f"từ {since}")
-    who = ", ".join(parts) if parts else "không đọc được pid và thư mục của nó"
-    return (f"m365-cli đang chạy ở cửa sổ khác ({who}). Mỗi Edge profile chỉ dùng được cho một m365-cli mỗi lúc: "
-            "hãy dùng cửa sổ đó, hoặc /exit ở đó rồi chạy lại.")
+        parts.append(f"since {since}")
+    who = ", ".join(parts) if parts else "its pid and folder could not be read"
+    return (f"Another program is using this Edge profile ({who}). One Edge profile serves one program at a time: "
+            "use that window, or close it and try again.")
 
 
-PROFILE_HELD = "giữ Edge profile"     # the INFO log line of the process that took the profile lock (startup.take_profile);
+PROFILE_HELD = "holding the Edge profile"     # the INFO log line of the process that took the profile lock (startup.take_profile);
                                      # the job runner and the test plan look for it in a job's diagnostic log
 
 
