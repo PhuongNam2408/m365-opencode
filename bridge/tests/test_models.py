@@ -18,6 +18,23 @@ from test_bridge import Stub, SYSTEM  # noqa: E402
 CHAIN = ["Sonnet 5.5", "GPT-6.2 Sol", "Auto"]
 
 
+def setUpModule():
+    """Used-up models are saved in the user dir: tests use their own, never the user's ~/.m365."""
+    import os
+    import tempfile
+    global _SAVED_HOME
+    _SAVED_HOME = os.environ.get("M365_HOME")
+    os.environ["M365_HOME"] = tempfile.mkdtemp(prefix="m365_models_")
+
+
+def tearDownModule():
+    import os
+    if _SAVED_HOME is None:
+        os.environ.pop("M365_HOME", None)
+    else:
+        os.environ["M365_HOME"] = _SAVED_HOME
+
+
 class Menu:
     """The picker of one account, as SELECT_MODEL_JS reports it."""
 
@@ -186,6 +203,26 @@ class UsedUpQuota(unittest.TestCase):
         self.assertGreater(be.exhausted[edge._key("GPT-6.2 Sol")], time.time())
         be.exhausted[edge._key("GPT-6.2 Sol")] = time.time() - 1      # the next day
         self.assertEqual(new_chat(be, "GPT-6.2 Sol"), "GPT-6.2 Sol")
+
+
+class UsedUpSurvivesRestart(unittest.TestCase):
+    def test_a_new_bridge_process_still_skips_it(self):
+        import json
+        sel = json.loads((BRIDGE / "selectors.json").read_text(encoding="utf-8"))
+        first = edge.EdgeBackend("https://x", "p", True, "", model="Opus 5.5", fallback_models=["Auto"], _sel=sel)
+        first.page, first.debug_dir, first.current_model = Menu(offered=["Opus 5.5", "Auto"]), "", "Opus 5.5"
+        with self.assertRaises(ModelLimitError):
+            first._notice_reply("You've used your available priority access to the Opus model for today. "
+                                "You can choose another available model or wait until tomorrow")
+        menu = Menu(offered=["Opus 5.5", "Auto"])
+        second = edge.EdgeBackend("https://x", "p", True, "", model="Opus 5.5", fallback_models=["Auto"], _sel=sel)
+        second.page, second.debug_dir = menu, ""
+        self.assertEqual(new_chat(second, "Opus 5.5"), "Auto")
+        self.assertNotIn("Opus 5.5", menu.calls)
+
+    def test_tests_never_touch_the_users_dir(self):
+        import os
+        self.assertIn("m365_models_", os.environ["M365_HOME"])
 
 
 class BridgeOnSuchAccounts(unittest.TestCase):

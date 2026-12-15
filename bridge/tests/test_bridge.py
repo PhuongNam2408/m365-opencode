@@ -254,6 +254,25 @@ class BridgeTests(unittest.TestCase):
         req.pop("tools", None)
         self.assertEqual(Bridge(be).complete(req).text, "Admins cannot access that setting.")
 
+    def test_claimed_change_without_tools_gets_one_nudge(self):
+        """15/12 e15 r6 (Auto): 'Created table.py ...' with no tool block: nothing existed."""
+        write = block("[[TOOL read]]\npath: table.py\n[[END]]")
+        be = Stub(["Created table.py with all 300 entries.", write])
+        r = Bridge(be).complete(self.first("create table.py"))
+        self.assertEqual([c.name for c in r.calls], ["read"])
+        self.assertIn("No tool was run", be.sent[1])
+
+    def test_summary_after_tool_results_is_not_nudged(self):
+        be = Stub([block("[[TOOL read]]\npath: a.py\n[[END]]"), "Fixed add in a.py."])
+        br = Bridge(be)
+        req = self.first()
+        r = br.complete(req)
+        req["messages"] += [{"role": "assistant", "content": None, "tool_calls": [
+            {"id": r.calls[0].id, "type": "function", "function": {"name": "read", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": r.calls[0].id, "content": "def add(a, b): return a + b"}]
+        self.assertEqual(br.complete(req).text, "Fixed add in a.py.")
+        self.assertEqual(len(be.sent), 2)
+
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])
         br = Bridge(be)

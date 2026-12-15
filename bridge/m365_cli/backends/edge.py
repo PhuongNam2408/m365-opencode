@@ -72,6 +72,28 @@ NO_PICKER_AFTER = 2      # 'no model picker' this many times in a row: the accou
 LOGIN_STILL_SEC = 12     # a sign-in page unchanged this long, with nothing to click: the user must sign in
 
 
+def _used_up_file() -> Path:
+    from .. import paths
+    return paths.user_dir() / "models-used-up.json"
+
+
+def _load_used_up() -> dict:
+    """Used-up models survive a restart of the bridge (each `m365-opencode` may start a new one) until midnight."""
+    try:
+        data = json.loads(_used_up_file().read_text(encoding="utf-8"))
+        return {k: float(v) for k, v in data.items() if float(v) > time.time()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _save_used_up(exhausted: dict) -> None:
+    try:
+        _used_up_file().write_text(json.dumps({k: v for k, v in exhausted.items() if v > time.time()}),
+                                   encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _key(name: str) -> str:
     """'GPT-6.2 Sol', 'GPT 6.2 Sol', 'gpt6.2sol' -> one key (menu names and notices spell models differently)."""
     return re.sub(r"[\s\-_]+", "", (name or "").lower())
@@ -132,7 +154,7 @@ class EdgeBackend(Backend):
         # model names not in the menu, and whether the page has no model picker at all (2 misses in a row).
         self.missing_models: set[str] = set()
         self.no_picker_misses = 0
-        self.exhausted: dict[str, float] = {}     # model key -> time until which its quota is used up
+        self.exhausted: dict[str, float] = _load_used_up()   # model key -> until when its quota is used up
         self.account = account
         self.channel = channel
         self.window = window
@@ -705,15 +727,17 @@ class EdgeBackend(Backend):
         """A model whose quota is used up is skipped until local midnight (Copilot: "available again tomorrow"),
         so a new chat never selects it again (15/12: new chat -> default model -> used-up model -> notice, forever)."""
         names = {name} if name else set()
-        m = re.search(r"used today's (.+?) access", notice or "", re.I)
-        if m:
-            names.add(m.group(1))
+        for pat in (r"used today's (.+?) access", r"access to the (.+?) model"):
+            m = re.search(pat, notice or "", re.I)
+            if m:
+                names.add(m.group(1))
         now = time.localtime()
         until = time.mktime((now.tm_year, now.tm_mon, now.tm_mday + 1, 0, 1, 0, 0, 0, -1))
         for n in names:
             if _key(n) and _key(n) != "auto":
                 self.exhausted[_key(n)] = until
                 _log.info(f"model '{n}' used up until midnight: skipped for new chats")
+        _save_used_up(self.exhausted)
 
     def _is_exhausted(self, name: str) -> bool:
         until = self.exhausted.get(_key(name))

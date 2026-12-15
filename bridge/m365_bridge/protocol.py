@@ -387,3 +387,13 @@ NUDGE_TOOLS = ("You do have access to the files: this harness runs your tool blo
 
 def claims_no_access(reply: str) -> bool:
     return "[[TOOL" not in reply and bool(NO_ACCESS.search(reply))
+
+
+# A reply that says files were created/changed although no tool ran for this request (Auto model, 15/12 r6).
+CLAIMS_DONE = re.compile(r"\b(created|updated|modified|edited|wrote|written|added|fixed|saved)\b", re.I)
+NUDGE_NOT_DONE = ("No tool was run for this request, so nothing was created or changed on the user's computer yet. "
+                  "Do it now with tool blocks (format above).")
+
+
+def claims_done_without_tools(reply: str) -> bool:
+    return "[[TOOL" not in reply and bool(CLAIMS_DONE.search(reply))

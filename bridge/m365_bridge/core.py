@@ -153,6 +153,11 @@ class Bridge:
                     elif tools and _retry == 0 and P.claims_no_access(reply):
                         _log.warning("reply says the files are not accessible; reminding Copilot it has tools")
                         fix = P.NUDGE_TOOLS
+                    elif tools and _retry == 0 and rest and rest[-1].get("role") == "user" \
+                            and P.claims_done_without_tools(reply):
+                        # the user just asked and no tool ran: "Created table.py" cannot be true
+                        _log.warning("reply claims a change but no tool ran; asking Copilot to do it")
+                        fix = P.NUDGE_NOT_DONE
                     else:
                         break
                     reply = self._send(fix, "")
