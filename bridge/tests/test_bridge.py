@@ -46,6 +46,12 @@ class Stub(Backend):
             raise r
         return r
 
+    def stop(self):
+        self.stopped = getattr(self, "stopped", 0) + 1
+
+    def close(self):
+        self.closed = getattr(self, "closed", 0) + 1
+
     def use_next_model(self):
         self.next_calls += 1
         self.model = "Auto"
@@ -172,6 +178,33 @@ class BridgeTests(unittest.TestCase):
         req["model"] = "gpt"
         br.complete(req)
         self.assertEqual((be.model, be.chats), ("GPT-6.2 Sol", 2))
+
+    def test_client_abort_drops_the_reply_and_keeps_the_chat(self):
+        be = Stub(["một", "hai"])
+        br = Bridge(be)
+        orig = be.send
+
+        def send(text, progress=None):
+            r = orig(text)
+            if len(be.sent) == 1:
+                br.cancel()                    # the client went away while Copilot answered
+            return r
+        be.send = send
+        req = self.first("câu 1")
+        self.assertTrue(br.complete(req).aborted)
+        self.assertEqual(be.stopped, 1)
+        req["messages"] += [{"role": "user", "content": "câu 2"}]
+        self.assertEqual(br.complete(req).text, "hai")
+        self.assertEqual((be.chats, be.sent[1]), (1, "câu 2"))     # same chat, only the new message
+
+    def test_browser_failure_restarts_once_and_replays(self):
+        from m365_cli.backends.base import BackendError
+        be = Stub([BackendError("page crashed"), "ok"])
+        r = Bridge(be).complete(self.first())
+        self.assertEqual((r.text, be.closed, be.chats), ("ok", 1, 2))
+        be2 = Stub([BackendError("x"), BackendError("y")])
+        with self.assertRaises(BackendError):
+            Bridge(be2).complete(self.first())
 
     def test_start_up_chat_is_reused(self):
         be = Stub(["a"])

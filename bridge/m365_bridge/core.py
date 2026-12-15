@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 
 import time
 from dataclasses import dataclass, field
@@ -54,6 +55,7 @@ class Result:
     calls: list            # list[protocol.Call]
     prompt_chars: int = 0
     reply_chars: int = 0
+    aborted: bool = False
 
 
 class Bridge:
@@ -64,11 +66,22 @@ class Bridge:
         self.models = models or {}                  # OpenCode model id -> Copilot picker name
         self.default_model = getattr(backend, "model", None)
         self.fresh = False         # the browser is on an untouched new chat (set after start-up): reuse it once
+        self._cancel = threading.Event()
         self.convs: list[Conversation] = []
         self.current: Conversation | None = None     # the chat the browser page is on
 
+    def cancel(self) -> None:
+        """From another thread (the client went away): stop Copilot's answer. The reply is then dropped and the chat
+        is left as if this request never got an answer, so the client's next request still continues it."""
+        self._cancel.set()
+        try:
+            self.backend.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
     # -------------------------------------------------------------- entry point
     def complete(self, req: dict) -> Result:
+        self._cancel.clear()
         msgs = list(req.get("messages") or [])
         system_parts, i = [], 0
         while i < len(msgs) and msgs[i].get("role") in ("system", "developer"):
@@ -87,7 +100,10 @@ class Bridge:
             self._log_miss(keys)
         elif conv is not None and conv.system != _h(system):
             _log.info("system prompt changed since this chat started; continuing the same chat")
+        recovered = False
         for attempt in range(4):
+            if self._cancel.is_set():
+                return Result("", [], aborted=True)
             try:
                 if conv is not None and self._enter(conv):
                     new = rest[len(conv.keys):]
@@ -119,6 +135,8 @@ class Bridge:
                     parsed = P.parse_reply(reply, schemas)
                 break
             except ModelLimitError as ex:
+                if self._cancel.is_set():
+                    return Result("", [], aborted=True)
                 _log.warning("model limit: %s", str(ex)[:200])
                 nxt = self.backend.use_next_model()
                 if not nxt:
@@ -126,8 +144,27 @@ class Bridge:
                 _log.info("switching to model %s in a new chat (history replayed)", nxt)
                 self._forget(conv)
                 conv = None
+            except BackendError as ex:
+                if self._cancel.is_set():
+                    self._forget(conv)        # what reached Copilot is unknown: the next request replays
+                    return Result("", [], aborted=True)
+                if recovered:
+                    raise
+                recovered = True
+                _log.warning("Copilot page failed (%s); restarting the browser and replaying the history",
+                             str(ex)[:200])
+                try:
+                    self.backend.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                self.convs.clear()
+                self.current, self.fresh, conv = None, False, None
         else:
             raise BackendError("Copilot kept refusing the request (model limits).")
+        if self._cancel.is_set():
+            _log.info("client went away: reply dropped, chat kept for the next request")
+            conv.keys = [k for k in keys]          # the chat holds this request, not an answer the client saw
+            return Result("", [], aborted=True)
         for c in parsed.calls:
             conv.names[c.id] = c.name
         conv.keys = keys + [self._reply_key(parsed)]

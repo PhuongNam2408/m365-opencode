@@ -171,8 +171,14 @@ def make_handler(worker: Worker, models: list):
                         fut.result(timeout=KEEPALIVE_SECS)
                         break
                     except FutureTimeout:
-                        self.wfile.write(b": copilot is still answering\n\n")
-                        self.wfile.flush()
+                        try:
+                            self.wfile.write(b": copilot is still answering\n\n")
+                            self.wfile.flush()
+                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                            _log.info("client closed the stream (stopped in OpenCode): stopping Copilot")
+                            if not fut.cancel() and worker.bridge is not None:
+                                worker.bridge.cancel()
+                            return
                     except Exception:  # noqa: BLE001  (error: reported below)
                         break
                 res, err = self._result(fut)
@@ -190,7 +196,7 @@ def make_handler(worker: Worker, models: list):
                       usage if (req.get("stream_options") or {}).get("include_usage") else None)
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 _log.warning("client closed the stream before the reply was sent")
 
     return Handler
