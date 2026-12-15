@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from m365_cli import log, paths
-from m365_cli.backends.base import BackendError
+from m365_cli.backends.base import BackendError, NotSignedIn
 
 from .core import Bridge
 from .server import Worker, serve
@@ -22,7 +22,7 @@ from .server import Worker, serve
 DEFAULT_PORT = 4143
 # OpenCode model id -> Copilot model picker name ("" = "model"/"model_fallbacks" from the config)
 DEFAULT_MODELS = {"copilot": "", "opus": "Opus 5.5", "sonnet": "Sonnet 5.5", "gpt": "GPT-6.2 Sol", "auto": "Auto"}
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 
 def load_config(path: str | None) -> dict:
@@ -102,7 +102,21 @@ def cmd_serve(cfg: dict, args) -> int:
         be = make_backend(cfg, headless=headless, model=args.model, window=window)
         watchdog = _startup_watchdog(int(cfg.get("startup_report_sec", 90)))
         try:
-            be.new_chat()                               # sign-in check + model choice before taking requests
+            try:
+                be.new_chat()                           # sign-in check + model choice before taking requests
+            except NotSignedIn as ex:
+                if not cfg.get("auto_login", True):
+                    raise
+                watchdog()
+                be.close()
+                print(f"{ex}\nOpening an Edge window so you can sign in (including MFA)...", flush=True)
+                login_be = make_backend(cfg, headless=False, model=None)       # a normal, visible window
+                try:
+                    login_be.login()
+                finally:
+                    login_be.close()
+                be = make_backend(cfg, headless=headless, model=args.model, window=window)
+                be.new_chat()
         finally:
             watchdog()
         if getattr(be, "model_warning", None):

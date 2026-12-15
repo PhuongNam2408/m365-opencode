@@ -15,7 +15,7 @@ import json
 import time
 from pathlib import Path
 
-from .base import Backend, BackendError
+from .base import Backend, BackendError, NotSignedIn
 
 WAIT_MAX = 300.0
 STEP = 0.02
@@ -40,6 +40,10 @@ class FakeBackend(Backend):
             self.replies = list(data["replies"])
             self.start_sleep = float(data.get("start_sleep", 0))
             self.trace_dir = str(data.get("trace_dir") or "")
+            self.not_signed_in = int(data.get("not_signed_in", 0))   # new_chat() raises NotSignedIn this often
+            left = Path(self.trace_dir) / "not_signed_in_left" if self.trace_dir else None
+            if left is not None and left.exists():
+                self.not_signed_in = int(left.read_text(encoding="utf-8") or 0)
             if data.get("max_message_chars"):
                 self.max_message_chars = int(data["max_message_chars"])
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
@@ -60,7 +64,19 @@ class FakeBackend(Backend):
         _sleep(self.start_sleep)
 
     def new_chat(self) -> None:
-        pass
+        if self.not_signed_in > 0:
+            self._mark("not_signed_in")
+            self._count_down()
+            raise NotSignedIn("Not signed in (fake). Run: m365-opencode login")
+
+    def _count_down(self) -> None:
+        """not_signed_in counts for the whole script (a new FakeBackend per start-up), kept in trace_dir."""
+        self.not_signed_in -= 1
+        if self.trace_dir:
+            (Path(self.trace_dir) / "not_signed_in_left").write_text(str(self.not_signed_in), encoding="utf-8")
+
+    def login(self) -> None:
+        self._mark("login")
 
     def send(self, text: str, progress=None) -> str:
         self.sent.append(text)

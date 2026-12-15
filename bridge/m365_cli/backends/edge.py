@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 
 from .. import log
 from . import page_js as js
-from .base import Backend, BackendError, ChatLeftError, ModelLimitError, Progress
+from .base import Backend, BackendError, ChatLeftError, ModelLimitError, NotSignedIn, Progress
 
 # keep the page running at full speed even when the window is minimised or covered
 BROWSER_ARGS = [
@@ -66,6 +66,9 @@ def is_limit_notice(text: str, patterns) -> bool:
 # Copilot's own throttle notices (its English and Vietnamese UI): matched, never shown.
 THROTTLE_MARKERS = ("volume of requests", "too many requests", "temporarily unable to respond",
                     "quá nhiều yêu cầu")
+
+
+LOGIN_STILL_SEC = 12     # a sign-in page unchanged this long, with nothing to click: the user must sign in
 
 
 def _is_ui_notice(text: str, patterns) -> bool:
@@ -303,6 +306,7 @@ class EdgeBackend(Backend):
         self.login_log = []
         picks = 0                 # clicks so far: the wait after each doubles (3, 6, 12, ... capped at 30 s)
         just_picked = False       # one more check after the last click, even when the deadline has passed
+        still_url, still_since = "", time.time()   # a sign-in page that stays put: nothing more can be done here
         while time.time() < deadline or just_picked:
             final = just_picked and time.time() >= deadline
             just_picked = False
@@ -311,17 +315,26 @@ class EdgeBackend(Backend):
             if final:
                 return
             if not self._on_login_page():
+                still_url = ""
                 time.sleep(1)
                 continue
+            if self.page.url != still_url:
+                still_url, still_since = self.page.url, time.time()
+            elif time.time() - still_since > LOGIN_STILL_SEC:
+                self._login_step(f"sign-in page unchanged for {LOGIN_STILL_SEC} s (an email box or an account to pick)")
+                self.debug_dump("login_still")
+                raise NotSignedIn("Not signed in, or the session expired (Microsoft's sign-in page is waiting for you). "
+                                  "Run: m365-opencode login")
             try:
                 if self.page.locator("input[type=password]:visible, input[name=otc]:visible").count():
                     self._login_step("password/code requested (stopped: never types passwords or codes)")
                     self.debug_dump("login_password")
-                    raise BackendError("Microsoft is asking for a password or verification code. Run: m365-opencode login")
+                    raise NotSignedIn("Microsoft is asking for a password or verification code. Run: m365-opencode login")
                 kmsi = self.page.locator("#idBtn_Back:visible")
                 if self.page.locator("#KmsiDescription, #KmsiCheckboxField").count() and kmsi.count():
                     kmsi.first.click(timeout=5000)          # "Stay signed in?" -> No
                     self._login_step("kmsi: No")
+                    still_url = ""
                     time.sleep(2)
                     continue
                 tile = None
@@ -340,6 +353,7 @@ class EdgeBackend(Backend):
                     time.sleep(min(30, 3 * 2 ** picks))
                     picks += 1
                     just_picked = True
+                    still_url = ""
                     self.debug_dump("after_pick")
                     continue
             except BackendError:
@@ -358,7 +372,7 @@ class EdgeBackend(Backend):
             self._page_problem("Copilot's input box not found")
             if self._on_login_page():
                 steps = "; ".join(getattr(self, "login_log", []) or []) or "no steps"
-                raise BackendError(f"Not signed in, or the session expired (tried: {steps}). Run: m365-opencode login")
+                raise NotSignedIn(f"Not signed in, or the session expired (tried: {steps}). Run: m365-opencode login")
             raise BackendError("Copilot's input box was not found. The page may have changed: check selectors.json")
         self._select_configured_model()
 

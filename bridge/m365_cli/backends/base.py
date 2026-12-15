@@ -20,6 +20,11 @@ class ModelLimitError(BackendError):
     auto_switched: bool = False
 
 
+class NotSignedIn(BackendError):
+    """Copilot sent the browser to Microsoft's sign-in and nothing there can be passed without the user (an email
+    or password box, an account that is not offered, a page that does not move). The fix is a visible sign-in."""
+
+
 class ChatLeftError(BackendError):
     """switch_model_in_chat() found that the page left the conversation; the backend state is as before the call."""
 

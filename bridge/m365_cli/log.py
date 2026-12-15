@@ -273,7 +273,7 @@ def running_from() -> str:
 
 
 def about_head() -> str:
-    """`m365-opencode bridge core 0.1.1 (build …) · Python … · <OS>`: who wrote a log or a bug report."""
+    """`m365-opencode bridge core 0.1.2 (build …) · Python … · <OS>`: who wrote a log or a bug report."""
     return f"m365-opencode bridge core {VERSION} (build {build_id()}) · Python {platform.python_version()} · {platform.platform()}"
 
 
