@@ -1,0 +1,30 @@
+{
+  "about": "Real end-to-end cases: OpenCode + m365-bridge + real Copilot on Windows, run by the test daemon (kind opencode). Checks are applied by devtools/verify_e2e.py to the job folder (ws = the workspace copy after the run, log = OpenCode's output).",
+  "python": "C:\\Users\\Admin\\NamNP33\\M365_Github_Copilot_CLI_DIY\\.venv\\Scripts\\python.exe",
+  "cases": [
+    {"id": "e01_fix_bug", "workspace": "calc", "prompt": "The add function in calc.py is wrong. Fix it (only edit the file, do not run anything).",
+     "checks": {"file_contains": {"calc.py": ["a + b"]}, "file_not_contains": {"calc.py": ["return a - b\n\n\ndef mul"]}}},
+    {"id": "e02_tests_and_run", "workspace": "calc", "prompt": "In calc.py fix add and add sub(a, b). Create test_calc.py that checks add, sub and mul with assert and prints OK. Run it with: {python} test_calc.py and report the result.",
+     "checks": {"files_exist": ["test_calc.py"], "file_contains": {"calc.py": ["def sub"]}, "log_contains": ["OK"]}},
+    {"id": "e03_multiturn", "workspace": "calc", "prompts": ["List the functions in calc.py (do not change anything).", "Add div(a, b) to calc.py that raises ZeroDivisionError when b is 0.", "Summarise everything done in this session, including my first question."],
+     "checks": {"file_contains": {"calc.py": ["def div", "ZeroDivisionError"]}, "log_contains": ["List the functions"]}},
+    {"id": "e04_bigfile", "workspace": "bigfile", "prompt": "devices.py has a line SECRET_INSTALL_CODE. Tell me its value and its line number. Do not change anything.",
+     "checks": {"log_contains": ["LD-77310", "3722"], "unchanged": ["devices.py"]}},
+    {"id": "e05_vietnamese_names_crlf", "workspace": "vn", "prompt": "Append the item '- Team meeting at 9' to the end of the list in 'ghi chú.txt', keeping the file's line endings. Then tell me what đọc_tôi.md says.",
+     "checks": {"file_contains": {"ghi chú.txt": ["- Team meeting at 9"]}, "crlf_kept": ["ghi chú.txt"]}},
+    {"id": "e06_failing_command", "workspace": "vn", "prompt": "Run git log -1 in this folder. If it fails, explain why in one sentence, then list the files here.",
+     "checks": {"log_contains": ["not a git repository"]}},
+    {"id": "e07_new_file", "workspace": "calc", "prompt": "Create a file NOTES.md with a level-1 heading 'Calc' and a bullet list of the functions in calc.py.",
+     "checks": {"files_exist": ["NOTES.md"], "file_contains": {"NOTES.md": ["# Calc", "add", "mul"]}}},
+    {"id": "e08_model_gpt", "workspace": "calc", "opencode_model": "gpt", "prompt": "Add a one-line docstring to mul in calc.py (change nothing else).",
+     "checks": {"file_contains": {"calc.py": ["def mul(a, b):\n    \"\"\""]}}},
+    {"id": "e09_launcher", "workspace": "calc", "launcher": true, "port": 4161, "prompt": "The add function in calc.py is wrong. Fix it (only edit the file).",
+     "checks": {"file_contains": {"calc.py": ["a + b"]}}},
+    {"id": "e10_user_profile", "workspace": "calc", "bridge_config": {"profile_dir": "C:\\Users\\Admin\\.m365\\edge-profile", "account": "", "model": "", "model_fallbacks": []}, "prompt": "List the functions in calc.py (do not change anything).",
+     "checks": {"log_contains": ["add", "mul"]}},
+    {"id": "e11_refactor_class", "workspace": "calc", "prompt": "Rewrite calc.py as a class Calculator with add, sub, mul, div (ZeroDivisionError) and type hints; keep add and mul as module functions that call it. Create test_calc.py with unittest for all of it and run: {python} -m unittest test_calc -v. Fix until it passes.",
+     "checks": {"file_contains": {"calc.py": ["class Calculator"]}, "log_contains": ["OK"]}},
+    {"id": "e12_english_only_output", "workspace": "calc", "prompt": "Say hello in one short sentence.",
+     "checks": {"bridge_output_english": true}}
+  ]
+}
