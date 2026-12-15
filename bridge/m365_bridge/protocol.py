@@ -380,7 +380,9 @@ def is_error_card(reply: str) -> bool:
 
 # A reply that claims it cannot reach the files instead of calling a tool (seen with the Auto model, 15/12).
 NO_ACCESS = re.compile(r"(isn't|is not|not) (accessible|available)|can(no|')t (access|edit|modify|read|open)|"
-                       r"(don't|do not) have (access|the ability)|unable to (access|edit|modify|read)", re.I)
+                       r"(don't|do not) have (access|the ability)|unable to (access|edit|modify|read)|"
+                       r"(provide|share|paste|upload|send) (me )?(the )?(contents?|text) of|"
+                       r"(provide|share|paste|upload) (me )?(the|these|those|that|this) files?\b", re.I)
 NUDGE_TOOLS = ("You do have access to the files: this harness runs your tool blocks on the user's computer. "
                "Do the request now with tool blocks (format above); do not describe the change instead.")
 

@@ -273,6 +273,25 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(br.complete(req).text, "Fixed add in a.py.")
         self.assertEqual(len(be.sent), 2)
 
+    def test_summary_of_earlier_real_changes_is_not_nudged(self):
+        """15/12 r7 e03 turn 3: 'Summarise...' -> 'Added div to calc.py ...' after real edits in earlier turns."""
+        be = Stub(["Summary: I added div(a, b) to calc.py earlier."])
+        req = self.first("Summarise this session")
+        req["messages"][1:1] = [{"role": "user", "content": "add div"},
+                                {"role": "assistant", "content": None, "tool_calls": [
+                                    {"id": "t1", "type": "function", "function": {"name": "edit", "arguments": "{}"}}]},
+                                {"role": "tool", "tool_call_id": "t1", "content": "ok"},
+                                {"role": "assistant", "content": "Added div."}]
+        self.assertTrue(Bridge(be).complete(req).text.startswith("Summary:"))
+        self.assertEqual(len(be.sent), 1)
+
+    def test_asking_the_user_for_file_contents_gets_a_nudge(self):
+        """15/12 r7 e05 (Auto): 'Please provide the contents of these two files' instead of reading them."""
+        read = block("[[TOOL read]]\npath: notes.txt\n[[END]]")
+        be = Stub(["Please provide the contents of these two files:\nnotes.txt\nreadme.md", read])
+        r = Bridge(be).complete(self.first("append a line to notes.txt"))
+        self.assertEqual([c.name for c in r.calls], ["read"])
+
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])
         br = Bridge(be)

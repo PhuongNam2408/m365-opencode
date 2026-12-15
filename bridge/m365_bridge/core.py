@@ -154,8 +154,10 @@ class Bridge:
                         _log.warning("reply says the files are not accessible; reminding Copilot it has tools")
                         fix = P.NUDGE_TOOLS
                     elif tools and _retry == 0 and rest and rest[-1].get("role") == "user" \
+                            and not any(m.get("role") == "tool" for m in rest) \
                             and P.claims_done_without_tools(reply):
-                        # the user just asked and no tool ran: "Created table.py" cannot be true
+                        # no tool has ever run in this conversation: "Created table.py" cannot be true (a later
+                        # summary of real earlier changes is fine: 15/12 r7 e03)
                         _log.warning("reply claims a change but no tool ran; asking Copilot to do it")
                         fix = P.NUDGE_NOT_DONE
                     else:
