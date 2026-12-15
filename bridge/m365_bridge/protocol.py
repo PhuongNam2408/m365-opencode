@@ -172,24 +172,42 @@ def parse_reply(reply: str, tools: dict) -> Parsed:
 
 PROTOCOL = """# How this conversation works (read carefully)
 You are the language model behind OpenCode, a coding agent running on the user's computer. This chat is your API:
-you cannot run anything yourself. When you need a tool, put one or more tool blocks at the END of your reply, as
-plain text (never inside a code block), and stop. The harness runs them and sends the results in the next message.
+you cannot run anything yourself. When you need a tool, write tool blocks at the END of your reply and stop. The
+harness runs them and sends the results in the next message.
 
-Tool block format:
-[[TOOL <tool name>]]
-<argument>: <short single-line value>
-[[ARG <argument>]]
-<multi-line or exact value: everything up to the next [[ARG ...]] or [[END]] is taken literally>
+Every tool block goes in its OWN code block: a line with ``` at the very start of the line (nothing before it),
+then the block, then a line with ``` at the start of the line. Never use ````. If a value itself contains a line
+starting with ``` (for example Markdown with code), write ~~~ instead of ``` inside the value.
+
+```
+[[TOOL read]]
+path: src/app.py
+limit: 200
 [[END]]
+```
+
+```
+[[TOOL edit]]
+path: src/app.py
+[[ARG oldString]]
+def total(xs):
+····return sum(xs)
+[[ARG newString]]
+def total(xs):
+····return sum(xs, 0)
+[[END]]
+```
 
 Rules:
-- Use `name: value` only for short one-line values. File contents, code, oldString/newString, shell commands with
-  quotes and anything with several lines go in an [[ARG name]] section.
-- This chat removes leading spaces, so inside [[ARG]] sections write every leading space as '·' and every leading tab
-  as '→' (example: '····return x' for four spaces). Spaces inside a line stay normal.
+- First line [[TOOL <tool name>]], last line [[END]].
+- `name: value` only for short one-line values. File contents, code, oldString/newString, shell commands with
+  quotes and anything with several lines go in an [[ARG name]] section: everything up to the next [[ARG ...]] or
+  [[END]] is taken literally.
+- The chat removes leading spaces, so inside [[ARG]] sections write every leading space as '·' and every leading tab
+  as '→' (example above: '····return' = four spaces). Spaces inside a line stay normal.
 - Arrays and objects: write JSON after the colon.
 - Argument names must be exactly the ones listed below. Required arguments are marked *.
-- Several independent tool blocks may go in one reply. After the last [[END]] write nothing more.
+- Several independent tool blocks may go in one reply (each in its own code block). After the last one, stop.
 - Results arrive as [[RESULT <tool> <id>]] ... [[END RESULT]]. Then continue the task.
 - When the task is done (or you need the user), answer normally with no tool block.
 - Never claim you ran a tool or saw a result you have not received.
@@ -297,5 +315,31 @@ def first_message(system: str, tools: list) -> str:
     return "\n\n".join(parts)
 
 
+ESCAPED_MARKER_RE = re.compile(r"\\\[TOOL|\\\[\\\[(?:ARG|END|TOOL)")
+INLINE_CODE_RE = re.compile(r"(?<!`)`[^`\n]+`(?!`)")
+MARKER_RE = re.compile(r"\[\[TOOL |\[\[END\]\]")
+
+
+def looks_mangled(reply: str) -> bool:
+    """A reply with no usable tool call that looks like one the chat UI garbled: markdown-escaped markers, markers in
+    the middle of a line, or TOOL and END on one line (seen when the block was not in a code block)."""
+    if ESCAPED_MARKER_RE.search(reply):
+        return True
+    text = INLINE_CODE_RE.sub("", reply.replace("\r\n", "\n"))
+    has_end = "[[END]]" in text
+    for line in text.split("\n"):
+        if "[[TOOL" in line and "[[END]]" in line:
+            return True
+        for m in MARKER_RE.finditer(line if has_end else ""):
+            if line[:m.start()].strip(" \t"):
+                return True
+    return False
+
+
+MANGLED = ("The chat displayed your tool blocks wrongly (they were merged into one line), so nothing was run. "
+           "Send the same tool blocks again, each in its own code block that opens with ``` at the very start of a "
+           "line and closes with ``` at the start of a line; inside values write ~~~ instead of ```.")
+
 FIX_FORMAT = ("Your last reply could not be used:\n{errors}\nResend the tool block(s) in the exact format "
-              "([[TOOL name]] ... [[END]], multi-line values in [[ARG name]] sections), or answer without tools.")
+              "([[TOOL name]] ... [[END]], multi-line values in [[ARG name]] sections, each block in its own "
+              "``` code block), or answer without tools.")

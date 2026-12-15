@@ -93,9 +93,19 @@ class Bridge:
                     text = self._replay_text(system, tools, rest, conv.names)
                     reply = self._send(text, self._recap(rest))
                 parsed = P.parse_reply(reply, schemas)
-                if parsed.errors and not parsed.calls:
-                    _log.warning("reply unusable (%d format problem(s)); asking Copilot to resend", len(parsed.errors))
-                    reply = self._send(P.FIX_FORMAT.format(errors="\n".join("- " + e for e in parsed.errors)), "")
+                for _retry in range(2):
+                    if parsed.calls:
+                        break
+                    if parsed.errors:
+                        _log.warning("reply unusable (%d format problem(s)); asking Copilot to resend",
+                                     len(parsed.errors))
+                        fix = P.FIX_FORMAT.format(errors="\n".join("- " + e for e in parsed.errors))
+                    elif P.looks_mangled(reply):
+                        _log.warning("tool blocks garbled by the chat UI; asking Copilot to resend")
+                        fix = P.MANGLED
+                    else:
+                        break
+                    reply = self._send(fix, "")
                     parsed = P.parse_reply(reply, schemas)
                 break
             except ModelLimitError as ex:
