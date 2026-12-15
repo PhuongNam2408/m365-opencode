@@ -8,11 +8,17 @@ Microsoft Edge (Playwright). Đăng nhập một lần trong Edge có giao diệ
 OpenCode ──OpenAI chat/completions──▶ m365-bridge ──Playwright──▶ Edge (ẩn) ──▶ m365.cloud.microsoft/chat
 ```
 
-## Chạy (Windows)
-1. `python -m venv .venv` rồi `.venv\Scripts\pip install -r bridge\requirements.txt`
-2. `scripts\m365-bridge.bat login` — đăng nhập tài khoản công ty trong cửa sổ Edge (mật khẩu/MFA bạn tự nhập).
-3. `scripts\m365-bridge.bat serve` — để cửa sổ này chạy.
-4. Chép `config\opencode.jsonc` vào `%USERPROFILE%\.config\opencode\` rồi chạy `opencode` trong thư mục dự án.
+## Cài và chạy (Windows)
+**Người dùng:** tải `m365-opencode-setup-<version>.exe` ở trang Releases, cài, rồi trong terminal mới:
+`m365-opencode login` (một lần, đăng nhập trong Edge) và `m365-opencode` trong thư mục dự án.
+`m365-opencode` nhận mọi tham số của `opencode` (ví dụ `m365-opencode run "..."`); nó tự mở m365-bridge trong một
+cửa sổ thu nhỏ nếu bridge chưa chạy, và tạo cấu hình OpenCode `%USERPROFILE%\.config\opencode\opencode.jsonc` lần đầu.
+
+**Từ source:** `python -m venv .venv`, `.venv\Scripts\pip install -r bridge\requirements.txt`, rồi
+`scripts\m365-bridge.bat login`, `scripts\m365-bridge.bat serve`, và chạy `opencode` với `config\opencode.jsonc`.
+
+**Build:** GitHub Actions (`.github/workflows/windows.yml`) chạy unit test, build `m365-opencode.exe` (PyInstaller), lấy
+`opencode.exe` của OpenCode, đóng bộ cài NSIS, cài/gỡ thử im lặng, và tạo Release khi `VERSION` mới.
 
 ## Cách hoạt động
 - Copilot không có tool calling: bridge dạy Copilot viết khối `[[TOOL tên]] … [[END]]` (mỗi khối trong một code

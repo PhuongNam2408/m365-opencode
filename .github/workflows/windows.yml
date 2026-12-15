@@ -1,0 +1,117 @@
+# Windows build for every push to main: bridge unit tests, m365-opencode.exe (PyInstaller), OpenCode's Windows binary,
+# NSIS installer, a silent install/uninstall smoke test; a GitHub Release v<VERSION> once per version
+# (VERSION in bridge/m365_bridge/__main__.py) when the tests pass.
+name: windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  OPENCODE_VERSION: "2.5.1"
+  PYTHONUTF8: "1"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: python -m pip install -r bridge/requirements.txt pyinstaller
+
+      - name: Version
+        id: v
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path bridge/m365_bridge/__main__.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          $exists = git ls-remote --tags origin "refs/tags/v$v"
+          "released=$([bool]$exists)".ToLower() >> $env:GITHUB_OUTPUT
+
+      - name: Unit tests (bridge)
+        id: tests
+        continue-on-error: true
+        shell: pwsh
+        working-directory: bridge
+        run: |
+          python -m unittest discover -s tests -q 2>&1 | Tee-Object -FilePath ../unit-tests.log
+          $rc = $LASTEXITCODE
+          $tail = Get-Content ../unit-tests.log -Tail 3
+          Write-Host "::notice title=Unit tests::$($tail -join ' | ')"
+          Select-String -Path ../unit-tests.log -Pattern '^(FAIL|ERROR): ' | Select-Object -First 25 |
+            ForEach-Object { Write-Host "::warning title=Unit test::$($_.Line)" }
+          if ($rc -ne 0) { exit 1 }
+
+      - name: Build m365-opencode.exe
+        run: python -m PyInstaller --noconfirm packaging/m365-opencode.spec
+
+      - name: Get OpenCode for Windows
+        shell: pwsh
+        run: |
+          $url = "https://registry.npmjs.org/@opencode/cli-windows-x64/-/cli-windows-x64-$env:OPENCODE_VERSION.tgz"
+          Invoke-WebRequest $url -OutFile oc.tgz
+          tar -xzf oc.tgz
+          Copy-Item package/bin/opencode.exe dist/opencode.exe
+          & dist/opencode.exe --version
+
+      - name: Smoke test (exe)
+        shell: cmd
+        run: dist\m365-opencode\m365-opencode.exe --bridge-version && dist\m365-opencode\m365-opencode.exe serve --help
+
+      - name: Build installer (NSIS)
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS"
+          if (-not (Test-Path "$nsis\makensis.exe")) { choco install nsis -y --no-progress }
+          & "$nsis\makensis.exe" /DVERSION=${{ steps.v.outputs.version }} /DOPENCODE=..\dist\opencode.exe packaging\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Installer smoke test (silent install, PATH, launcher, uninstall)
+        shell: pwsh
+        run: |
+          $setup = "dist\m365-opencode-setup-${{ steps.v.outputs.version }}.exe"
+          $dir = "$env:LOCALAPPDATA\Programs\m365-opencode"
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          foreach ($f in "m365-opencode.exe", "opencode\opencode.exe") {
+            if (-not (Test-Path "$dir\$f")) { throw "$f not installed" }
+          }
+          & "$dir\m365-opencode.exe" --bridge-version
+          if ($LASTEXITCODE -ne 0) { throw "installed exe failed" }
+          & "$dir\opencode\opencode.exe" --version
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (($path -split ';') -notcontains $dir) { throw "not on user PATH" }
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw "PATH left behind" }
+          if (Test-Path "$dir\m365-opencode.exe") { throw "exe left behind" }
+          "## Installer smoke test: OK" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: m365-opencode-${{ steps.v.outputs.version }}
+          path: |
+            dist/m365-opencode-setup-*.exe
+            unit-tests.log
+
+      - name: Publish release
+        if: steps.v.outputs.released == 'false' && steps.tests.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: m365-opencode ${{ steps.v.outputs.version }}
+          body_path: docs/release-${{ steps.v.outputs.version }}.md
+          files: dist/m365-opencode-setup-${{ steps.v.outputs.version }}.exe
