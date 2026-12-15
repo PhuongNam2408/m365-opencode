@@ -1,5 +1,5 @@
-# PyInstaller spec: onedir console app -> dist\m365-opencode\m365-opencode.exe (bridge + launcher)
-# Build from the repo root: python -m PyInstaller --noconfirm packaging\m365-opencode.spec
+# PyInstaller spec: onedir console app -> dist\m365\m365.exe (bridge + launcher)
+# Build from the repo root: python -m PyInstaller --noconfirm packaging\m365.spec
 import os
 
 from PyInstaller.utils.hooks import collect_all
@@ -17,9 +17,9 @@ a = Analysis(
         (os.path.join(BRIDGE, 'selectors.json'), '.'),
         (os.path.join(ROOT, 'config', 'opencode.jsonc'), 'config'),
     ] + pw_datas,
-    hiddenimports=pw_hidden + ['m365_cli.backends.edge', 'm365_cli.backends.fake', 'm365_bridge.launcher'],
+    hiddenimports=pw_hidden + ['m365_bridge.backends.edge', 'm365_bridge.backends.fake', 'm365_bridge.launcher'],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='m365-opencode', console=True)
-coll = COLLECT(exe, a.binaries, a.datas, name='m365-opencode')
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='m365', console=True)
+coll = COLLECT(exe, a.binaries, a.datas, name='m365')

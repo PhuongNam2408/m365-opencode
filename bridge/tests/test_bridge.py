@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from m365_cli.backends.base import Backend, ModelLimitError  # noqa: E402
+from m365_bridge.backends.base import Backend, ModelLimitError  # noqa: E402
 from m365_bridge import protocol as P  # noqa: E402
 from m365_bridge.core import Bridge  # noqa: E402
 from m365_bridge.server import Worker, serve  # noqa: E402
@@ -198,7 +198,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual((be.chats, be.sent[1]), (1, "câu 2"))     # same chat, only the new message
 
     def test_browser_failure_restarts_once_and_replays(self):
-        from m365_cli.backends.base import BackendError
+        from m365_bridge.backends.base import BackendError
         be = Stub([BackendError("page crashed"), "ok"])
         r = Bridge(be).complete(self.first())
         self.assertEqual((r.text, be.closed, be.chats), ("ok", 1, 2))
@@ -222,7 +222,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(br.complete(self.first()).text, "ok")
 
     def test_error_card_three_times_is_an_error_not_an_answer(self):
-        from m365_cli.backends.base import BackendError
+        from m365_bridge.backends.base import BackendError
         be = Stub(["Something went wrong. Please try again."] * 3 + ["never"])
         br = Bridge(be)
         br.CARD_PAUSE = 0
@@ -395,12 +395,12 @@ class CliTests(unittest.TestCase):
         """GitHub's Windows runner pipes output as cp1252: the Vietnamese --help must still print."""
         import subprocess
         env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
-        for args in (["serve", "--help"], ["--bridge-version"]):
+        for args in (["bridge", "--help"], ["--bridge-version"]):
             r = subprocess.run([sys.executable, "-m", "m365_bridge"] + args, capture_output=True, env=env,
                                cwd=str(Path(__file__).resolve().parent.parent), timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
         self.assertIn(b"show the Edge window", subprocess.run(
-            [sys.executable, "-m", "m365_bridge", "serve", "--help"], capture_output=True, env=env,
+            [sys.executable, "-m", "m365_bridge", "bridge", "--help"], capture_output=True, env=env,
             cwd=str(Path(__file__).resolve().parent.parent), timeout=60).stdout)
 
 

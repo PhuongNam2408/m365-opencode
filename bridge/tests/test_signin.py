@@ -1,4 +1,4 @@
-"""Sign-in: an expired session must end fast with NotSignedIn, and `serve` then signs in (visible Edge) by itself.
+"""Sign-in: an expired session must end fast with NotSignedIn, and `m365 bridge` then signs in (visible Edge) by itself.
 (15/12: the user's profile had expired; the sign-in page waited for an email, the bridge waited 2 minutes silently.)"""
 import json
 import os
@@ -14,8 +14,8 @@ from pathlib import Path
 BRIDGE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BRIDGE))
 
-from m365_cli.backends import edge  # noqa: E402
-from m365_cli.backends.base import NotSignedIn  # noqa: E402
+from m365_bridge.backends import edge  # noqa: E402
+from m365_bridge.backends.base import NotSignedIn  # noqa: E402
 
 
 class _Loc:
@@ -60,7 +60,7 @@ class StillSignInPage(unittest.TestCase):
         with self.assertRaises(NotSignedIn) as cm:
             _backend()._pass_account_picker(timeout=60)
         self.assertLess(time.time() - t0, 10)
-        self.assertIn("m365-opencode login", str(cm.exception))
+        self.assertIn("m365 login", str(cm.exception))
 
     def test_unknown_account_ends_fast_too(self):
         with self.assertRaises(NotSignedIn):
@@ -85,7 +85,7 @@ class ServeSignsIn(unittest.TestCase):
         port = _free_port()
         env = dict(os.environ, M365_BRIDGE_FAKE_BACKEND=str(tmp / "fake.json"), M365_HOME=str(tmp / "home"),
                    PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
-        p = subprocess.Popen([sys.executable, "-m", "m365_bridge", "serve", "--port", str(port),
+        p = subprocess.Popen([sys.executable, "-m", "m365_bridge", "bridge", "--port", str(port),
                               "--config", str(tmp / "bridge.json")], cwd=BRIDGE, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         return p, port, trace
@@ -112,7 +112,7 @@ class ServeSignsIn(unittest.TestCase):
         p, _port, trace = self._serve({"auto_login": False}, {"replies": ["hi"], "not_signed_in": 1})
         out = p.communicate(timeout=30)[0]
         self.assertEqual(p.returncode, 1)
-        self.assertIn("m365-opencode login", out)
+        self.assertIn("m365 login", out)
         self.assertFalse((trace / "login").exists())
 
 

@@ -65,7 +65,7 @@ def case_fake_fix(oc: str, tmp: Path):
     port = 4150
     ws, trace, env = setup(tmp, port)
     blog = open(tmp / "bridge.log", "w", encoding="utf-8")
-    br = subprocess.Popen([sys.executable, "-m", "m365_bridge", "serve", "--port", str(port)], cwd=BRIDGE, env=env,
+    br = subprocess.Popen([sys.executable, "-m", "m365_bridge", "bridge", "--port", str(port)], cwd=BRIDGE, env=env,
                           stdout=blog, stderr=subprocess.STDOUT)
     try:
         if not health(port, 60):
@@ -86,7 +86,7 @@ def case_launcher(oc: str, tmp: Path):
     r = subprocess.run([sys.executable, "-m", "m365_bridge", "run", "--standalone", "--auto", PROMPT], cwd=ws, env=env,
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
     out = r.stdout + r.stderr
-    subprocess.run(["taskkill", "/F", "/T", "/FI", "WINDOWTITLE eq m365-opencode bridge*"], capture_output=True)
+    subprocess.run(["taskkill", "/F", "/T", "/FI", "WINDOWTITLE eq m365-bridge*"], capture_output=True)
     return check_fixed(ws, out, trace), out[-3000:]
 
 
@@ -102,7 +102,7 @@ def case_edge_probe(oc: str, tmp: Path):
         env.pop("M365_BRIDGE_FAKE_BACKEND", None)
         port = 4170 + len(notes)
         t0 = time.time()
-        p = subprocess.Popen([sys.executable, "-m", "m365_bridge", "serve", "--port", str(port)], cwd=BRIDGE, env=env,
+        p = subprocess.Popen([sys.executable, "-m", "m365_bridge", "bridge", "--port", str(port)], cwd=BRIDGE, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                              errors="replace")
         try:

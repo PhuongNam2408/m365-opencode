@@ -1,8 +1,10 @@
-"""m365-opencode: OpenCode with Microsoft 365 Copilot (through Edge) as its model.
+"""m365: OpenCode with Microsoft 365 Copilot (through Edge) as its model.
 
-    m365-opencode [opencode args]   start OpenCode (starts the bridge in a minimized window when needed)
-    m365-opencode login             open Edge (visible) so you sign in once; password/MFA are yours to type
-    m365-opencode serve [--port N]  only the bridge: http://127.0.0.1:N/v1 (Edge hidden; --show to watch it)
+    m365 [opencode args]    start OpenCode (starts the bridge in a minimized window when needed)
+    m365 login              open Edge (visible) so you sign in once; password/MFA are yours to type
+    m365 bridge [--port N]  only the bridge: http://127.0.0.1:N/v1 (Edge hidden; --show to watch it)
+
+Everything else goes to OpenCode as it is (for example: m365 run "...", m365 serve, m365 auth login).
 """
 from __future__ import annotations
 
@@ -13,8 +15,8 @@ import signal
 import sys
 from pathlib import Path
 
-from m365_cli import log, paths
-from m365_cli.backends.base import BackendError, NotSignedIn
+from . import log, paths
+from .backends.base import BackendError, NotSignedIn
 
 from .core import Bridge
 from . import state
@@ -23,7 +25,7 @@ from .server import Worker, serve
 DEFAULT_PORT = 4143
 # OpenCode model id -> Copilot model picker name ("" = "model"/"model_fallbacks" from the config)
 DEFAULT_MODELS = {"copilot": "", "opus": "Opus 5.5", "sonnet": "Sonnet 5.5", "gpt": "GPT-6.2 Sol", "auto": "Auto"}
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 
 
 def load_config(path: str | None) -> dict:
@@ -39,9 +41,9 @@ def load_config(path: str | None) -> dict:
 def make_backend(cfg: dict, headless: bool, model: str | None, window: str = "normal"):
     fake = os.environ.get("M365_BRIDGE_FAKE_BACKEND")      # tests: scripted Copilot, no browser
     if fake:
-        from m365_cli.backends.fake import FakeBackend
+        from .backends.fake import FakeBackend
         return FakeBackend(fake)
-    from m365_cli.backends.edge import EdgeBackend
+    from .backends.edge import EdgeBackend
     be = EdgeBackend(
         url=cfg.get("copilot_url", "https://m365.cloud.microsoft/chat"),
         profile_dir=str(paths.profile_dir(cfg)),
@@ -67,7 +69,7 @@ def cmd_login(cfg: dict) -> int:
         be.login()
     finally:
         be.close()
-    print("Done. From now on just run: m365-opencode (in your project folder).")
+    print("Done. From now on just run: m365 (in your project folder).")
     return 0
 
 
@@ -95,7 +97,7 @@ def _startup_watchdog(secs: int):
     return cancel
 
 
-def cmd_serve(cfg: dict, args) -> int:
+def cmd_bridge(cfg: dict, args) -> int:
     # Edge runs as a real window placed off the screen: headless Edge hung on a freshly signed-in profile
     # (15/12) and company sign-in (SSO, conditional access) is made for a normal browser. "headless": true opts in.
     headless = bool(cfg.get("headless", False)) and not args.show
@@ -144,13 +146,13 @@ def cmd_serve(cfg: dict, args) -> int:
         state.write(port, "error", str(ex))
         print("Error:", ex)
         if "login" in str(ex).lower() or "sign" in str(ex).lower():
-            print("Run: m365-opencode login   (sign in once in the Edge window)")
+            print("Run: m365 login   (sign in once in the Edge window)")
         return 1
     try:
         httpd = serve(worker, "127.0.0.1", port, list(models))
     except OSError as ex:
         print(f"Cannot open port {port} ({ex}). Another m365-bridge may be running; "
-              f"or set another \"port\" in bridge.json (and M365_BRIDGE_PORT for m365-opencode).")
+              f"or set another \"port\" in bridge.json (and M365_BRIDGE_PORT for m365).")
         worker.submit(lambda b: b.backend.close()).result(timeout=15)
         worker.stop()
         state.write(port, "error", f"Cannot open port {port}: {ex}")
@@ -189,16 +191,19 @@ def _utf8_output() -> None:
 
 def main(argv=None) -> int:
     _utf8_output()
-    log.VERSION = VERSION
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0] not in ("serve", "login", "-h", "--help", "--bridge-version"):
+    if not argv or argv[0] not in ("bridge", "login", "-h", "--help", "--bridge-version"):
         from .launcher import launch
         return launch(argv)
+    if argv[0] in ("-h", "--help"):
+        from .launcher import opencode_help
+        print(__doc__, flush=True)
+        return opencode_help()
     if argv[0] == "--bridge-version":
         print(VERSION)
         return 0
-    ap = argparse.ArgumentParser(prog="m365-opencode", description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=["serve", "login"])
+    ap = argparse.ArgumentParser(prog="m365", description=__doc__.splitlines()[0])
+    ap.add_argument("command", choices=["bridge", "login"])
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--show", action="store_true", help="show the Edge window (hidden by default)")
     ap.add_argument("-m", "--model", default=None, help="Copilot model (e.g. Opus 5.5, GPT-6.2 Sol, Auto)")
@@ -209,7 +214,7 @@ def main(argv=None) -> int:
     log.get("bridge").info("m365-bridge %s: %s (python %s)", VERSION, args.command, sys.version.split()[0])
     if hasattr(signal, "SIGBREAK"):
         signal.signal(signal.SIGBREAK, signal.default_int_handler)
-    return cmd_login(cfg) if args.command == "login" else cmd_serve(cfg, args)
+    return cmd_login(cfg) if args.command == "login" else cmd_bridge(cfg, args)
 
 
 if __name__ == "__main__":

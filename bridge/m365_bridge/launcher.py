@@ -1,4 +1,4 @@
-"""`m365-opencode [args]`: make sure the bridge runs, make sure OpenCode knows about it, then run OpenCode.
+"""`m365 [args]`: make sure the bridge runs, make sure OpenCode knows about it, then run OpenCode.
 
 The bridge is started as a separate process in its own minimized console window, so it keeps serving every OpenCode
 window until that console is closed; its first start takes a few seconds (Edge, sign-in check, model choice).
@@ -15,7 +15,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from m365_cli import log, paths
+from . import log, paths
 
 from . import state
 
@@ -64,13 +64,13 @@ def ensure_config(port: int) -> Path:
         print(f"Created the OpenCode config for Copilot: {target}")
     elif '"m365"' not in existing.read_text(encoding="utf-8", errors="replace"):
         print(f"Note: {existing} has no \"m365\" provider. Copy the \"providers\" section from {src} into it "
-              "(or delete the file and m365-opencode creates it again).")
+              "(or delete the file and m365 creates it again).")
     return target
 
 
 def start_bridge(port: int) -> bool:
-    """Start `serve` in a new minimized console (Windows) or in the background; wait until it answers."""
-    cmd = _self_cmd() + ["serve", "--port", str(port)]
+    """Start `m365 bridge` in a new minimized console (Windows) or in the background; wait until it answers."""
+    cmd = _self_cmd() + ["bridge", "--port", str(port)]
     kw = {}
     if os.name == "nt":
         si = subprocess.STARTUPINFO()
@@ -94,12 +94,18 @@ def start_bridge(port: int) -> bool:
             st = state.read(port)
             why = st.get("message") if st.get("state") == "error" else ""
             print(f"m365-bridge stopped while starting: {why}" if why else
-                  "m365-bridge stopped while starting. If you have not signed in yet, run: m365-opencode login")
+                  "m365-bridge stopped while starting. If you have not signed in yet, run: m365 login")
             return False
         time.sleep(1)
     print(f"m365-bridge is not ready after {READY_WAIT // 60 if not told else SIGN_IN_WAIT // 60} minutes: "
           "check the \"m365-bridge\" window.")
     return False
+
+
+def opencode_help() -> int:
+    """`m365 --help` ends with OpenCode's own help (no bridge, no Edge)."""
+    oc = find_opencode()
+    return subprocess.call([oc, "--help"]) if oc else 0
 
 
 def launch(argv: list) -> int:

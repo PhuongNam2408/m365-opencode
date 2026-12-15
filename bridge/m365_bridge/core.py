@@ -8,15 +8,14 @@ Copilot chat and replays the conversation into it.
 from __future__ import annotations
 
 import hashlib
-import json
 import threading
 
 import time
 from dataclasses import dataclass, field
 
-from m365_cli import log
-from m365_cli.backends.base import BackendError, ModelLimitError
-from m365_cli.inputs import split_message, make_recap
+from . import log
+from .backends.base import BackendError, ModelLimitError
+from .inputs import split_message, make_recap
 
 from . import protocol as P
 

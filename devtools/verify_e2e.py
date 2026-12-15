@@ -1,4 +1,4 @@
-"""Check finished e2e jobs: python3 verify_e2e.py <testruns dir> <tag>. Prints PASS/FAIL per case."""
+"""Check finished e2e jobs: python devtools/verify_e2e.py testruns <tag>. Prints PASS/FAIL per case."""
 import json
 import re
 import sys

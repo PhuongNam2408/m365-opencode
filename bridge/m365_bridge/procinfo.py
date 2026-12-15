@@ -1,4 +1,4 @@
-"""Which processes run, and since when (the lowest layer: paths, log and session all use it, it uses none of them).
+"""Which processes run, and since when (used by log.prune).
 A (pid, start time) pair names one process for good: a pid alone can be reused, most quickly on Windows."""
 from __future__ import annotations
 
@@ -70,16 +70,9 @@ def _probe(pid: int) -> tuple:
     return _probe_nt(pid) if os.name == "nt" else _probe_posix(pid)
 
 
-def process_start(pid: int) -> int:
-    """Start time of a running process, to be stored next to its pid (0 when unknown)."""
-    alive, start = _probe(pid)
-    return start if alive and start else 0
-
-
 def pid_alive(pid: int, start: int = 0) -> bool:
     """Is the process that recorded (pid, start) still running? A pid now held by a process that started at
-    another time was reused (Windows recycles pids quickly): not alive. start 0 (session.json from before this
-    field) or a start time that cannot be read: the pid alone decides."""
+    another time was reused (Windows recycles pids quickly): not alive. start 0, or a start time that cannot be read: the pid alone decides."""
     if pid <= 0:
         return False
     alive, now = _probe(pid)

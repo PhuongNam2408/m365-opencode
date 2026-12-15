@@ -1,5 +1,5 @@
 """Scripted backend for tests only: replays replies from a JSON file. Selected solely by the environment
-variable M365_CLI_FAKE_BACKEND=<file>; the file is {"replies": ["text", {"sleep": 2, "text": "late"}, ...]}.
+variable M365_BRIDGE_FAKE_BACKEND=<file>; the file is {"replies": ["text", {"sleep": 2, "text": "late"}, ...]}.
 When the replies run out the last one is repeated. Optional test-only keys:
 - "start_sleep": seconds that start() takes (a browser that opens slowly);
 - "trace_dir": a folder where start() and each send() leave a mark as they begin ("start", "send-1", "send-2", ...),
@@ -68,7 +68,7 @@ class FakeBackend(Backend):
         if self.not_signed_in > 0:
             self._mark("not_signed_in")
             self._count_down()
-            raise NotSignedIn("Not signed in (fake). Run: m365-opencode login")
+            raise NotSignedIn("Not signed in (fake). Run: m365 login")
 
     def _count_down(self) -> None:
         """not_signed_in counts for the whole script (a new FakeBackend per start-up), kept in trace_dir."""

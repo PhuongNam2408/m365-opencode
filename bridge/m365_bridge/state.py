@@ -1,4 +1,4 @@
-"""A tiny file through which `serve` tells the launcher what it is doing while it starts (the bridge runs in its own
+"""A tiny file through which `m365 bridge` tells the launcher what it is doing while it starts (the bridge runs in its own
 minimized console, so its messages are not in the user's terminal): <user dir>/bridge-<port>.state, JSON
 {"state": "starting" | "signing_in" | "ready" | "error", "message": "...", "pid": n, "time": t}."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import os
 import time
 from pathlib import Path
 
-from m365_cli import paths
+from . import paths
 
 
 def path(port: int) -> Path:

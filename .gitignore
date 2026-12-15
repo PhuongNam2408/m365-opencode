@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 dist/
 build/
+testruns/
+tools/
+.edge-profile*
+devtools/e2e_local.json

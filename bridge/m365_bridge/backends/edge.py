@@ -78,7 +78,7 @@ def _used_up_file() -> Path:
 
 
 def _load_used_up() -> dict:
-    """Used-up models survive a restart of the bridge (each `m365-opencode` may start a new one) until midnight."""
+    """Used-up models survive a restart of the bridge (each `m365` may start a new one) until midnight."""
     try:
         data = json.loads(_used_up_file().read_text(encoding="utf-8"))
         return {k: float(v) for k, v in data.items() if float(v) > time.time()}
@@ -225,7 +225,7 @@ class EdgeBackend(Backend):
                          + " | ".join(str(ex).splitlines()[:6]))
             msg = (str(ex).strip().splitlines() or [type(ex).__name__])[0]
             raise BackendError(f"Could not open the browser ({self.channel}). An Edge window may still be open with "
-                               f"this profile (for example from an m365-opencode that was killed): close the Edge windows "
+                               f"this profile (for example from an m365 that was killed): close the Edge windows "
                                f"using this profile and try again. Details: {msg}")
         self.ctx.add_init_script(js.CLIPBOARD_HOOK)
         self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
@@ -388,12 +388,12 @@ class EdgeBackend(Backend):
                 self._login_step(f"sign-in page unchanged for {LOGIN_STILL_SEC} s (an email box or an account to pick)")
                 self.debug_dump("login_still")
                 raise NotSignedIn("Not signed in, or the session expired (Microsoft's sign-in page is waiting for you). "
-                                  "Run: m365-opencode login")
+                                  "Run: m365 login")
             try:
                 if self.page.locator("input[type=password]:visible, input[name=otc]:visible").count():
                     self._login_step("password/code requested (stopped: never types passwords or codes)")
                     self.debug_dump("login_password")
-                    raise NotSignedIn("Microsoft is asking for a password or verification code. Run: m365-opencode login")
+                    raise NotSignedIn("Microsoft is asking for a password or verification code. Run: m365 login")
                 kmsi = self.page.locator("#idBtn_Back:visible")
                 if self.page.locator("#KmsiDescription, #KmsiCheckboxField").count() and kmsi.count():
                     kmsi.first.click(timeout=5000)          # "Stay signed in?" -> No
@@ -436,7 +436,7 @@ class EdgeBackend(Backend):
             self._page_problem("Copilot's input box not found")
             if self._on_login_page():
                 steps = "; ".join(getattr(self, "login_log", []) or []) or "no steps"
-                raise NotSignedIn(f"Not signed in, or the session expired (tried: {steps}). Run: m365-opencode login")
+                raise NotSignedIn(f"Not signed in, or the session expired (tried: {steps}). Run: m365 login")
             raise BackendError("Copilot's input box was not found. The page may have changed: check selectors.json")
         self._select_configured_model()
 
@@ -648,7 +648,7 @@ class EdgeBackend(Backend):
             except Exception:  # noqa: BLE001
                 pass
             if self._on_login_page():
-                raise BackendError("The sign-in session expired. Run: m365-opencode login")
+                raise BackendError("The sign-in session expired. Run: m365 login")
             raise BackendError("Copilot's input box was not found (selectors.json > input).")
         self._stop_requested = False
         self._stop_clicked = False

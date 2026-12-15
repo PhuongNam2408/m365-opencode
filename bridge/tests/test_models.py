@@ -8,8 +8,8 @@ from pathlib import Path
 BRIDGE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BRIDGE))
 
-from m365_cli.backends import edge  # noqa: E402
-from m365_cli.backends.base import BackendError, ModelLimitError  # noqa: E402
+from m365_bridge.backends import edge  # noqa: E402
+from m365_bridge.backends.base import BackendError, ModelLimitError  # noqa: E402
 from m365_bridge.core import Bridge  # noqa: E402
 from m365_bridge.__main__ import DEFAULT_MODELS  # noqa: E402
 

@@ -1,6 +1,5 @@
 {
- "about": "Real end-to-end cases, ALL through the built m365-opencode.exe (launcher: it starts its own bridge, then OpenCode) with real Copilot on Windows, run by the test daemon (kind opencode). Checks: devtools/verify_e2e.py.",
- "python": "C:\\Users\\Admin\\NamNP33\\M365_Github_Copilot_CLI_DIY\\.venv\\Scripts\\python.exe",
+ "about": "Real end-to-end cases, ALL through the built m365.exe (it starts its own bridge, then OpenCode) with real Copilot on Windows, run by devtools/e2e_runner.py. {python}: the runner's Python. Checks: devtools/verify_e2e.py.",
  "cases": [
   {
    "id": "e01_fix_bug",
@@ -18,8 +17,6 @@
      ]
     }
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4201
   },
   {
@@ -39,8 +36,6 @@
      "OK"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4202
   },
   {
@@ -62,8 +57,6 @@
      "List the functions"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4203
   },
   {
@@ -79,8 +72,6 @@
      "devices.py"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4204
   },
   {
@@ -97,8 +88,6 @@
      "ghi chú.txt"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4205
   },
   {
@@ -110,8 +99,6 @@
      "not a git repository"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4206
   },
   {
@@ -130,8 +117,6 @@
      ]
     }
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4207
   },
   {
@@ -146,14 +131,11 @@
      ]
     }
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4208
   },
   {
    "id": "e09_launcher",
    "workspace": "calc",
-   "launcher": true,
    "port": 4209,
    "prompt": "The add function in calc.py is wrong. Fix it (only edit the file).",
    "checks": {
@@ -162,14 +144,13 @@
       "a + b"
      ]
     }
-   },
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe"
+   }
   },
   {
    "id": "e10_user_profile",
    "workspace": "calc",
    "bridge_config": {
-    "profile_dir": "C:\\Users\\Admin\\.m365\\edge-profile",
+    "profile_dir": "~/.m365/edge-profile",
     "account": "",
     "model": "",
     "model_fallbacks": []
@@ -183,8 +164,6 @@
     "expect_error": true
    },
    "note": "the user's ~/.m365 profile; while its session is expired this must stop fast with a clear message",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4210
   },
   {
@@ -201,8 +180,6 @@
      "OK"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4211
   },
   {
@@ -212,15 +189,11 @@
    "checks": {
     "bridge_output_english": true
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4212
   },
   {
    "id": "m01_model_copilot",
    "workspace": "calc",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "checks": {
     "log_contains": [
      "calc"
@@ -236,8 +209,6 @@
   {
    "id": "m02_model_opus",
    "workspace": "calc",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "checks": {
     "log_contains": [
      "calc"
@@ -260,8 +231,6 @@
   {
    "id": "m03_model_sonnet",
    "workspace": "calc",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "checks": {
     "log_contains": [
      "calc"
@@ -284,8 +253,6 @@
   {
    "id": "m04_model_gpt",
    "workspace": "calc",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "checks": {
     "log_contains": [
      "calc"
@@ -308,8 +275,6 @@
   {
    "id": "m05_model_auto",
    "workspace": "calc",
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "checks": {
     "log_contains": [
      "calc"
@@ -343,8 +308,6 @@
      "OK"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4218
   },
   {
@@ -359,8 +322,6 @@
      "devices.py"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4219
   },
   {
@@ -379,8 +340,6 @@
      ]
     }
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4220
   },
   {
@@ -398,8 +357,6 @@
     "max_turn_secs": 360
    },
    "timeout_min": 8,
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4221
   },
   {
@@ -421,8 +378,6 @@
      "mul"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4222
   },
   {
@@ -442,8 +397,6 @@
      ]
     }
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4223
   },
   {
@@ -464,8 +417,6 @@
      "xin chào"
     ]
    },
-   "launcher": true,
-   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4224
   }
  ]

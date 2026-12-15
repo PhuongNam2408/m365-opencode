@@ -1,4 +1,4 @@
-# Windows build for every push to main: bridge unit tests, m365-opencode.exe (PyInstaller), OpenCode's Windows binary,
+# Windows build for every push to main: bridge unit tests, m365.exe (PyInstaller), OpenCode's Windows binary,
 # NSIS installer, a silent install/uninstall smoke test; a GitHub Release v<VERSION> once per version
 # (VERSION in bridge/m365_bridge/__main__.py) when the tests pass.
 name: windows
@@ -58,8 +58,8 @@ jobs:
             ForEach-Object { Write-Host "::warning title=Unit test::$($_.Line)" }
           if ($rc -ne 0) { exit 1 }
 
-      - name: Build m365-opencode.exe
-        run: python -m PyInstaller --noconfirm packaging/m365-opencode.spec
+      - name: Build m365.exe
+        run: python -m PyInstaller --noconfirm packaging/m365.spec
 
       - name: Get OpenCode for Windows
         shell: pwsh
@@ -72,7 +72,7 @@ jobs:
 
       - name: Smoke test (exe)
         shell: cmd
-        run: dist\m365-opencode\m365-opencode.exe --bridge-version && dist\m365-opencode\m365-opencode.exe serve --help
+        run: dist\m365\m365.exe --bridge-version && dist\m365\m365.exe bridge --help
 
       - name: Build installer (NSIS)
         shell: pwsh
@@ -82,23 +82,32 @@ jobs:
           & "$nsis\makensis.exe" /DVERSION=${{ steps.v.outputs.version }} /DOPENCODE=..\dist\opencode.exe packaging\installer.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Installer smoke test (silent install, PATH, launcher, uninstall)
+      - name: Installer smoke test (upgrade from 0.1.2, PATH, commands, uninstall)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $setup = "dist\m365-opencode-setup-${{ steps.v.outputs.version }}.exe"
           $dir = "$env:LOCALAPPDATA\Programs\m365-opencode"
+          # an upgrade from 0.1.2, the last version whose program was called m365-opencode.exe
+          gh release download v0.1.2 --pattern "*.exe" --dir old
+          Start-Process -FilePath "old\m365-opencode-setup-0.1.2.exe" -ArgumentList '/S' -Wait
+          if (-not (Test-Path "$dir\m365-opencode.exe")) { throw "0.1.2 not installed" }
           Start-Process -FilePath $setup -ArgumentList '/S' -Wait
-          foreach ($f in "m365-opencode.exe", "opencode\opencode.exe") {
+          foreach ($f in "m365.exe", "m365-opencode.cmd", "opencode\opencode.exe") {
             if (-not (Test-Path "$dir\$f")) { throw "$f not installed" }
           }
-          & "$dir\m365-opencode.exe" --bridge-version
+          if (Test-Path "$dir\m365-opencode.exe") { throw "0.1.2 program left behind" }
+          & "$dir\m365.exe" --bridge-version
           if ($LASTEXITCODE -ne 0) { throw "installed exe failed" }
+          & "$dir\m365-opencode.cmd" --bridge-version
+          if ($LASTEXITCODE -ne 0) { throw "old command name failed" }
           & "$dir\opencode\opencode.exe" --version
           $path = [Environment]::GetEnvironmentVariable('Path', 'User')
           if (($path -split ';') -notcontains $dir) { throw "not on user PATH" }
           Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
           if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw "PATH left behind" }
-          if (Test-Path "$dir\m365-opencode.exe") { throw "exe left behind" }
+          if (Test-Path "$dir\m365.exe") { throw "exe left behind" }
           "## Installer smoke test: OK" >> $env:GITHUB_STEP_SUMMARY
 
 

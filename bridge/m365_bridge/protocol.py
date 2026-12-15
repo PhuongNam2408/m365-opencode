@@ -1,7 +1,7 @@
 """OpenAI chat messages <-> plain text that Microsoft 365 Copilot can read and write.
 
 Copilot has no native tool calling. The first message of a Copilot chat teaches it a text protocol whose markers
-survive Copilot's markdown rendering (the same family of markers m365-cli used):
+survive Copilot's markdown rendering:
 
     [[TOOL read]]
     filePath: src/app.py

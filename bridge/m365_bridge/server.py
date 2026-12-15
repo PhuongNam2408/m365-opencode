@@ -16,8 +16,8 @@ import uuid
 from concurrent.futures import Future, TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from m365_cli import log
-from m365_cli.backends.base import BackendError
+from . import log
+from .backends.base import BackendError
 
 _log = log.get("bridge")
 KEEPALIVE_SECS = 10
