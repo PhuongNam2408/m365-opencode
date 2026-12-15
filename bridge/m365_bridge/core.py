@@ -1,0 +1,204 @@
+"""The bridge: stateless OpenAI chat requests from OpenCode -> one stateful Copilot chat per OpenCode session.
+
+OpenCode sends the whole conversation with every request. Copilot keeps its own history, so the bridge remembers what
+each Copilot chat has already seen and sends only the new messages (tool results, the next user message). When the
+history does not match any chat it knows (a new OpenCode session, a compacted one, a bridge restart), it opens a new
+Copilot chat and replays the conversation into it.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+import time
+from dataclasses import dataclass, field
+
+from m365_cli import log
+from m365_cli.backends.base import BackendError, ModelLimitError
+from m365_cli.inputs import split_message, make_recap
+
+from . import protocol as P
+
+_log = log.get("bridge")
+
+
+def _h(text: str) -> str:
+    return hashlib.sha1(" ".join((text or "").split()).encode("utf-8")).hexdigest()[:16]
+
+
+def msg_key(m: dict) -> str:
+    role = m.get("role", "")
+    if role == "tool":
+        return "tool:" + str(m.get("tool_call_id", ""))
+    if role == "assistant":
+        ids = [tc.get("id", "") for tc in m.get("tool_calls") or []]
+        if ids:
+            return "assistant:calls:" + ",".join(ids)
+        return "assistant:" + _h(P._content(m.get("content")))
+    return f"{role}:" + _h(P._content(m.get("content")))
+
+
+@dataclass
+class Conversation:
+    system_hash: str
+    keys: list
+    chat_url: str = ""
+    names: dict = field(default_factory=dict)      # tool_call_id -> tool name
+    used: float = field(default_factory=time.time)
+
+
+@dataclass
+class Result:
+    text: str
+    calls: list            # list[protocol.Call]
+    prompt_chars: int = 0
+    reply_chars: int = 0
+
+
+class Bridge:
+    MAX_CONVERSATIONS = 20
+
+    def __init__(self, backend):
+        self.backend = backend
+        self.convs: list[Conversation] = []
+        self.current: Conversation | None = None     # the chat the browser page is on
+
+    # -------------------------------------------------------------- entry point
+    def complete(self, req: dict) -> Result:
+        msgs = list(req.get("messages") or [])
+        system_parts, i = [], 0
+        while i < len(msgs) and msgs[i].get("role") in ("system", "developer"):
+            system_parts.append(P._content(msgs[i].get("content")))
+            i += 1
+        system, rest = "\n\n".join(system_parts), msgs[i:]
+        tools = req.get("tools") or []
+        if system.lstrip().startswith(P.TITLE_MARK) and not tools:
+            return Result(self._title(rest), [])
+        schemas = P.tool_schemas(tools)
+        keys = [msg_key(m) for m in rest]
+        shash = _h(system) + ":" + _h(json.dumps(sorted(schemas)))
+        conv = self._match(shash, keys)
+        for attempt in range(4):
+            try:
+                if conv is not None and self._enter(conv):
+                    new = rest[len(conv.keys):]
+                    text = "\n\n".join(P.render_message(m, conv.names) for m in new
+                                       if m.get("role") != "assistant")
+                    reply = self._send(text, self._recap(rest))
+                else:
+                    conv = self._open(shash)
+                    for m in rest:
+                        for tc in (m.get("tool_calls") or []):
+                            conv.names[tc.get("id", "")] = tc.get("function", {}).get("name", "tool")
+                    text = self._replay_text(system, tools, rest, conv.names)
+                    reply = self._send(text, self._recap(rest))
+                parsed = P.parse_reply(reply, schemas)
+                if parsed.errors and not parsed.calls:
+                    _log.warning("reply unusable (%d format problem(s)); asking Copilot to resend", len(parsed.errors))
+                    reply = self._send(P.FIX_FORMAT.format(errors="\n".join("- " + e for e in parsed.errors)), "")
+                    parsed = P.parse_reply(reply, schemas)
+                break
+            except ModelLimitError as ex:
+                _log.warning("model limit: %s", str(ex)[:200])
+                nxt = self.backend.use_next_model()
+                if not nxt:
+                    raise BackendError(f"Copilot: {ex}") from ex
+                _log.info("switching to model %s in a new chat (history replayed)", nxt)
+                self._forget(conv)
+                conv = None
+        else:
+            raise BackendError("Copilot kept refusing the request (model limits).")
+        for c in parsed.calls:
+            conv.names[c.id] = c.name
+        conv.keys = keys + [self._reply_key(parsed)]
+        conv.chat_url = self._chat_url() or conv.chat_url
+        conv.used = time.time()
+        return Result(parsed.text, parsed.calls, len(text), len(reply))
+
+    # -------------------------------------------------------------- helpers
+    @staticmethod
+    def _reply_key(parsed: P.Parsed) -> str:
+        if parsed.calls:
+            return "assistant:calls:" + ",".join(c.id for c in parsed.calls)
+        return "assistant:" + _h(parsed.text)
+
+    @staticmethod
+    def _title(rest: list) -> str:
+        """Session titles are made here, without a Copilot round trip."""
+        user = next((P._content(m.get("content")) for m in rest if m.get("role") == "user"), "")
+        if "<message>" in user:
+            user = user.split("<message>", 1)[1].split("</message>", 1)[0]
+        line = " ".join(user.split())
+        return (line[:57] + "…") if len(line) > 60 else (line or "Phiên mới")
+
+    @staticmethod
+    def _recap(rest: list) -> str:
+        last = next((P._content(m.get("content")) for m in reversed(rest) if m.get("role") == "user"), "")
+        return make_recap(last) if last else ""
+
+    def _match(self, shash: str, keys: list):
+        best = None
+        for c in self.convs:
+            n = len(c.keys)
+            if c.system_hash == shash and n < len(keys) and keys[:n] == c.keys:
+                if best is None or n > len(best.keys):
+                    best = c
+        return best
+
+    def _chat_url(self) -> str:
+        try:
+            return self.backend.chat_url or ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _enter(self, conv: Conversation) -> bool:
+        """Put the browser on `conv`'s Copilot chat. False: it cannot be reopened (replay instead)."""
+        if self.current is conv:
+            return True
+        if not conv.chat_url:
+            return False
+        try:
+            ok = self.backend.open_chat(conv.chat_url)
+        except BackendError:
+            ok = False
+        if ok:
+            self.current = conv
+            return True
+        self._forget(conv)
+        return False
+
+    def _open(self, shash: str) -> Conversation:
+        self.backend.new_chat()
+        conv = Conversation(shash, [])
+        self.convs.append(conv)
+        if len(self.convs) > self.MAX_CONVERSATIONS:
+            self.convs.sort(key=lambda c: c.used)
+            self.convs.pop(0)
+        self.current = conv
+        return conv
+
+    def _forget(self, conv) -> None:
+        if conv in self.convs:
+            self.convs.remove(conv)
+        if self.current is conv:
+            self.current = None
+
+    @staticmethod
+    def _replay_text(system: str, tools: list, rest: list, names: dict) -> str:
+        head = P.first_message(system, tools)
+        if len(rest) == 1 and rest[0].get("role") == "user":
+            return head + "\n\n# User request\n" + P._content(rest[0].get("content"))
+        body = "\n\n".join(P.render_message(m, names) for m in rest)
+        return (head + "\n\n# Conversation so far (continue from the last message)\n" + body)
+
+    def _send(self, text: str, recap: str) -> str:
+        limit = int(getattr(self.backend, "max_message_chars", 15000) or 15000)
+        parts = split_message(text, limit, recap)
+        for i, part in enumerate(parts[:-1], 1):
+            _log.info("sending part %d/%d (%d chars)", i, len(parts), len(part))
+            self.backend.send(part)
+        t0 = time.time()
+        reply = self.backend.send(parts[-1])
+        _log.info("sent %d chars in %d part(s), reply %d chars after %.1fs", len(text), len(parts), len(reply),
+                  time.time() - t0)
+        return reply

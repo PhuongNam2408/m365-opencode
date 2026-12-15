@@ -1,0 +1,67 @@
+{
+  "_ghi_chu": "Mỗi mục là danh sách selector thử lần lượt (đã kiểm tra trên copilot.cloud.microsoft, 12/2026). Khi Microsoft đổi giao diện, sửa file này thay vì sửa code. Giao diện tiếng Việt có thể dùng nhãn khác (Gửi, Dừng...).",
+  "input": [
+    "[role='textbox'][aria-label='Message Copilot']",
+    "[role='textbox'].fai-EditorInput__input",
+    "[role='textbox'][contenteditable='true']"
+  ],
+  "send_button": [
+    "button[aria-label='Send']",
+    "button[aria-label='Gửi']"
+  ],
+  "stop_button": [
+    "button[aria-label='Stop generating']",
+    "button[aria-label*='Stop']",
+    "button[aria-label*='Dừng']"
+  ],
+  "response": [
+    "[data-testid='markdown-reply']",
+    "[data-testid='chat-response-message']"
+  ],
+  "scroll_sentinel": [
+    "[data-testid=scroll-bottom-sentinel]"
+  ],
+  "notice": [
+    "[data-testid=lastChatMessage] [role=article]",
+    "[role=article].fai-CopilotMessage"
+  ],
+  "notice_content": [
+    ".fai-CopilotMessage__content"
+  ],
+  "limit_patterns": [
+    "used your available priority access",
+    "priority access to the",
+    "wait until tomorrow to use",
+    "đã dùng hết lượt",
+    "quyền truy cập ưu tiên",
+    "used today's",
+    "available again tomorrow",
+    "you are now using auto",
+    "access for today",
+    "now using auto",
+    "access used for today",
+    "again tomorrow"
+  ],
+  "copy_button": [
+    "[data-testid='CopyButtonTestId']"
+  ],
+  "error_patterns": [
+    "Something went wrong",
+    "I'm sorry, I can't respond",
+    "wasn't able to respond",
+    "too many requests",
+    "reached the limit",
+    "Đã xảy ra lỗi",
+    "Rất tiếc, đã xảy ra lỗi",
+    "Rất tiếc, tôi không thể phản hồi",
+    "try again later",
+    "volume of requests",
+    "temporarily unable to respond",
+    "quá nhiều yêu cầu"
+  ],
+  "login_hosts": [
+    "login.microsoftonline.com",
+    "login.live.com",
+    "login.microsoft.com"
+  ]
+}

@@ -1,0 +1,301 @@
+"""OpenAI chat messages <-> plain text that Microsoft 365 Copilot can read and write.
+
+Copilot has no native tool calling. The first message of a Copilot chat teaches it a text protocol whose markers
+survive Copilot's markdown rendering (the same family of markers m365-cli used):
+
+    [[TOOL read]]
+    filePath: src/app.py
+    limit: 200
+    [[END]]
+
+    [[TOOL edit]]
+    filePath: src/app.py
+    [[ARG oldString]]
+    ····return 1
+    [[ARG newString]]
+    ····return 2
+    [[END]]
+
+Tool results go back as [[RESULT <tool> <call id>]] ... [[END RESULT]] blocks.
+"""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from dataclasses import dataclass, field
+
+TOOL_START_RE = re.compile(r"^[ \t>`*]*\[\[\s*TOOL\s+([A-Za-z_][A-Za-z0-9_.\-]*)\s*\]\][ \t`*]*$", re.M | re.I)
+END_RE = re.compile(r"^[ \t>`*]*\[\[\s*END\s*\]\][ \t`*]*$", re.M | re.I)
+ARG_RE = re.compile(r"^[ \t>`*]*\[\[\s*ARG\s+([A-Za-z_][A-Za-z0-9_]*)\s*\]\][ \t`*]*$", re.I)
+KV_RE = re.compile(r"^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[ \t]?(.*)$")
+VISIBLE_INDENT_RE = re.compile(r"^[·→]+", re.M)
+INLINE_DOTS_RE = re.compile(r"·{2,}")
+
+TITLE_MARK = "You name conversations"
+
+
+def decode_indent(text: str) -> str:
+    """'····x' -> '    x', '→x' -> '\\tx' at line starts; a run of 2+ '·' inside a line becomes spaces."""
+    text = VISIBLE_INDENT_RE.sub(lambda m: m.group(0).replace("·", " ").replace("→", "\t"), text)
+    return INLINE_DOTS_RE.sub(lambda m: " " * len(m.group(0)), text)
+
+
+def _strip_fences(lines: list) -> list:
+    out = list(lines)
+    while out and out[0].strip().startswith(("```", "~~~")):
+        out.pop(0)
+    while out and out[-1].strip().startswith(("```", "~~~")):
+        if sum(1 for x in out if x.strip().startswith(("```", "~~~"))) % 2 == 0:
+            break
+        out.pop()
+    return out
+
+
+@dataclass
+class Call:
+    name: str
+    args: dict = field(default_factory=dict)
+    id: str = ""
+
+
+@dataclass
+class Parsed:
+    text: str
+    calls: list
+    errors: list
+
+
+# ------------------------------------------------------------------ values
+
+
+def _coerce(value: str, schema: dict):
+    """A text value -> the JSON type the tool's schema asks for (strings stay as written)."""
+    t = schema.get("type") if isinstance(schema, dict) else None
+    if isinstance(t, list):
+        t = next((x for x in t if x != "null"), None)
+    v = value.strip()
+    if t in ("integer", "number"):
+        try:
+            return int(v) if t == "integer" else float(v)
+        except ValueError:
+            try:
+                return json.loads(v)
+            except ValueError:
+                return value
+    if t == "boolean":
+        return v.lower() in ("true", "yes", "1", "có")
+    if t in ("array", "object"):
+        try:
+            return json.loads(v)
+        except ValueError:
+            if t == "array":
+                return [x.strip() for x in v.split(",") if x.strip()]
+            return value
+    return value
+
+
+def _clean_scalar(v: str) -> str:
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'`":
+        v = v[1:-1]
+    return v
+
+
+def parse_reply(reply: str, tools: dict) -> Parsed:
+    """Copilot's reply -> prose + tool calls. `tools`: name -> JSON schema of its parameters."""
+    reply = reply.replace("\r\n", "\n").replace(" ", " ")
+    calls, errors, prose = [], [], []
+    pos = 0
+    while True:
+        m = TOOL_START_RE.search(reply, pos)
+        if not m:
+            prose.append(reply[pos:])
+            break
+        prose.append(reply[pos:m.start()])
+        end = END_RE.search(reply, m.end())
+        nxt = TOOL_START_RE.search(reply, m.end())
+        name = m.group(1)
+        if not end or (nxt and nxt.start() < end.start()):
+            errors.append(f"[[TOOL {name}]] has no [[END]] line.")
+            pos = m.end()
+            continue
+        real = next((t for t in tools if t.lower() == name.lower()), None)
+        if real is None:
+            errors.append(f"Unknown tool '{name}'. Available tools: {', '.join(tools)}.")
+            pos = end.end()
+            continue
+        props = (tools[real] or {}).get("properties", {}) or {}
+        args, section, buf = {}, None, []
+
+        def close():
+            args[section] = _coerce(decode_indent("\n".join(_strip_fences(buf))), props.get(section, {}))
+
+        for line in reply[m.end():end.start()].strip("\n").split("\n"):
+            am = ARG_RE.match(line)
+            if am:
+                if section:
+                    close()
+                section, buf = am.group(1), []
+                continue
+            if section:
+                buf.append(line)
+                continue
+            if not line.strip() or line.strip().startswith(("```", "~~~")):
+                continue
+            km = KV_RE.match(line)
+            if km:
+                key = km.group(1)
+                args[key] = _coerce(_clean_scalar(km.group(2)), props.get(key, {}))
+            else:
+                errors.append(f"[[TOOL {real}]]: cannot read line: {line.strip()[:80]}")
+        if section:
+            close()
+        # names Copilot wrote in another case than the schema's
+        for key in list(args):
+            if key not in props:
+                fix = next((p for p in props if p.lower() == key.lower()), None)
+                if fix:
+                    args[fix] = args.pop(key)
+        missing = [p for p in (tools[real] or {}).get("required", []) or [] if p not in args]
+        if missing:
+            errors.append(f"[[TOOL {real}]] is missing required argument(s): {', '.join(missing)}.")
+            pos = end.end()
+            continue
+        calls.append(Call(real, args, "call_" + uuid.uuid4().hex[:12]))
+        pos = end.end()
+    text = re.sub(r"```[a-zA-Z]*\s*```", "", "".join(prose)).strip()
+    return Parsed(text, calls, errors)
+
+
+# ------------------------------------------------------------------ prompts
+
+PROTOCOL = """# How this conversation works (read carefully)
+You are the language model behind OpenCode, a coding agent running on the user's computer. This chat is your API:
+you cannot run anything yourself. When you need a tool, put one or more tool blocks at the END of your reply, as
+plain text (never inside a code block), and stop. The harness runs them and sends the results in the next message.
+
+Tool block format:
+[[TOOL <tool name>]]
+<argument>: <short single-line value>
+[[ARG <argument>]]
+<multi-line or exact value: everything up to the next [[ARG ...]] or [[END]] is taken literally>
+[[END]]
+
+Rules:
+- Use `name: value` only for short one-line values. File contents, code, oldString/newString, shell commands with
+  quotes and anything with several lines go in an [[ARG name]] section.
+- This chat removes leading spaces, so inside [[ARG]] sections write every leading space as '·' and every leading tab
+  as '→' (example: '····return x' for four spaces). Spaces inside a line stay normal.
+- Arrays and objects: write JSON after the colon.
+- Argument names must be exactly the ones listed below. Required arguments are marked *.
+- Several independent tool blocks may go in one reply. After the last [[END]] write nothing more.
+- Results arrive as [[RESULT <tool> <id>]] ... [[END RESULT]]. Then continue the task.
+- When the task is done (or you need the user), answer normally with no tool block.
+- Never claim you ran a tool or saw a result you have not received.
+"""
+
+
+def _short(text: str, limit: int) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def describe_tools(tools: list, desc_chars: int = 700) -> str:
+    """OpenAI `tools` -> a compact list (names, arguments, types, short descriptions)."""
+    lines = ["# Available tools"]
+    for t in tools:
+        fn = t.get("function", t)
+        params = fn.get("parameters") or {}
+        req = set(params.get("required") or [])
+        lines.append(f"\n## {fn['name']}\n{_short(fn.get('description', ''), desc_chars)}")
+        for name, sch in (params.get("properties") or {}).items():
+            typ = sch.get("type", "")
+            if isinstance(typ, list):
+                typ = "/".join(x for x in typ if x != "null")
+            if "enum" in sch:
+                typ = "one of " + ", ".join(map(str, sch["enum"]))
+            lines.append(f"- {name}{'*' if name in req else ''} ({typ or 'any'}): {_short(sch.get('description', ''), 240)}")
+    return "\n".join(lines)
+
+
+def tool_schemas(tools: list) -> dict:
+    out = {}
+    for t in tools or []:
+        fn = t.get("function", t)
+        out[fn["name"]] = fn.get("parameters") or {}
+    return out
+
+
+def _content(c) -> str:
+    if c is None:
+        return ""
+    if isinstance(c, str):
+        return c
+    parts = []
+    for p in c:
+        if isinstance(p, dict):
+            if p.get("type") == "text":
+                parts.append(p.get("text", ""))
+            elif p.get("type") in ("image_url", "image", "file"):
+                parts.append("[attachment not supported by this bridge]")
+        else:
+            parts.append(str(p))
+    return "\n".join(parts)
+
+
+def encode_indent(text: str) -> str:
+    def rep(m):
+        return m.group(0).replace(" ", "·").replace("\t", "→")
+    return re.sub(r"^[ \t]+", rep, text, flags=re.M)
+
+
+def render_call(name: str, args: dict) -> str:
+    out = [f"[[TOOL {name}]]"]
+    for k, v in (args or {}).items():
+        if isinstance(v, str) and ("\n" in v or v != v.strip() or len(v) > 120):
+            out += [f"[[ARG {k}]]", encode_indent(v)]
+        elif isinstance(v, str):
+            out.append(f"{k}: {v}")
+        else:
+            out.append(f"{k}: {json.dumps(v, ensure_ascii=False)}")
+    out.append("[[END]]")
+    return "\n".join(out)
+
+
+def render_message(m: dict, names: dict) -> str:
+    """One OpenAI message as text for Copilot. `names`: tool_call_id -> tool name (for results)."""
+    role = m.get("role")
+    text = _content(m.get("content"))
+    if role == "tool":
+        tid = m.get("tool_call_id", "")
+        return f"[[RESULT {names.get(tid, 'tool')} {tid}]]\n{text}\n[[END RESULT]]"
+    if role == "assistant":
+        blocks = [text] if text.strip() else []
+        for tc in m.get("tool_calls") or []:
+            fn = tc.get("function", {})
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except ValueError:
+                args = {"arguments": fn.get("arguments")}
+            blocks.append(render_call(fn.get("name", "?"), args))
+        return "(your earlier reply)\n" + "\n".join(blocks)
+    if role == "system":
+        return f"# Harness note\n{text}"
+    return text
+
+
+def first_message(system: str, tools: list) -> str:
+    """Opening of a Copilot chat: protocol, tools, then OpenCode's own system prompt."""
+    parts = [PROTOCOL]
+    if tools:
+        parts.append(describe_tools(tools))
+    else:
+        parts.append("# Available tools\n(none in this request: answer in text only)")
+    if system.strip():
+        parts.append("# OpenCode instructions\n" + system.strip())
+    return "\n\n".join(parts)
+
+
+FIX_FORMAT = ("Your last reply could not be used:\n{errors}\nResend the tool block(s) in the exact format "
+              "([[TOOL name]] ... [[END]], multi-line values in [[ARG name]] sections), or answer without tools.")
