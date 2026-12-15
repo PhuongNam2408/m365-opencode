@@ -206,6 +206,17 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaises(BackendError):
             Bridge(be2).complete(self.first())
 
+    def test_long_chat_moves_to_a_new_chat(self):
+        be = Stub(["a", "b"])
+        br = Bridge(be)
+        br.MAX_CHAT_TURNS = 1
+        req = self.first("câu 1")
+        br.complete(req)
+        req["messages"] += [{"role": "assistant", "content": "a"}, {"role": "user", "content": "câu 2"}]
+        br.complete(req)
+        self.assertEqual(be.chats, 2)
+        self.assertIn("câu 1", be.sent[1])                       # history replayed into the new chat
+
     def test_start_up_chat_is_reused(self):
         be = Stub(["a"])
         br = Bridge(be)

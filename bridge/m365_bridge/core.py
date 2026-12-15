@@ -46,6 +46,7 @@ class Conversation:
     chat_url: str = ""
     names: dict = field(default_factory=dict)      # tool_call_id -> tool name
     system: str = ""                               # hash of the system prompt it started with
+    turns: int = 0                                 # messages sent to this Copilot chat
     used: float = field(default_factory=time.time)
 
 
@@ -60,6 +61,7 @@ class Result:
 
 class Bridge:
     MAX_CONVERSATIONS = 20
+    MAX_CHAT_TURNS = 150      # Copilot caps a conversation (~600 messages); move to a fresh chat well before that
 
     def __init__(self, backend, models: dict | None = None):
         self.backend = backend
@@ -82,6 +84,7 @@ class Bridge:
     # -------------------------------------------------------------- entry point
     def complete(self, req: dict) -> Result:
         self._cancel.clear()
+        self._sends = 0
         msgs = list(req.get("messages") or [])
         system_parts, i = [], 0
         while i < len(msgs) and msgs[i].get("role") in ("system", "developer"):
@@ -96,7 +99,11 @@ class Bridge:
         want = self._model_for(req.get("model") or "")
         shash = want                       # chats are matched on the model and the message history
         conv = self._match(shash, keys)
-        if conv is None and self.convs:
+        if conv is not None and conv.turns >= self.MAX_CHAT_TURNS:
+            _log.info("chat has %d turns: continuing in a new chat (history replayed)", conv.turns)
+            self._forget(conv)
+            conv = None
+        elif conv is None and self.convs:
             self._log_miss(keys)
         elif conv is not None and conv.system != _h(system):
             _log.info("system prompt changed since this chat started; continuing the same chat")
@@ -168,6 +175,7 @@ class Bridge:
         for c in parsed.calls:
             conv.names[c.id] = c.name
         conv.keys = keys + [self._reply_key(parsed)]
+        conv.turns += self._sends
         conv.chat_url = self._chat_url() or conv.chat_url
         conv.used = time.time()
         return Result(parsed.text, parsed.calls, len(text), len(reply))
@@ -283,6 +291,7 @@ class Bridge:
     def _send(self, text: str, recap: str) -> str:
         limit = int(getattr(self.backend, "max_message_chars", 15000) or 15000)
         parts = split_message(text, limit, recap)
+        self._sends += len(parts)
         for i, part in enumerate(parts[:-1], 1):
             _log.info("sending part %d/%d (%d chars)", i, len(parts), len(part))
             self.backend.send(part)
