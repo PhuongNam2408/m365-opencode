@@ -382,6 +382,91 @@
    "launcher": true,
    "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
    "port": 4220
+  },
+  {
+   "id": "e16_big_read",
+   "workspace": "bigfile",
+   "prompt": "Read ALL of devices.py (the whole file, in several reads if needed). Tell me the name defined on its last line, and the name defined right before SECRET_INSTALL_CODE. Change nothing.",
+   "checks": {
+    "log_contains": [
+     "METER_4000",
+     "METER_3720"
+    ],
+    "unchanged": [
+     "devices.py"
+    ],
+    "max_turn_secs": 360
+   },
+   "timeout_min": 8,
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4221
+  },
+  {
+   "id": "e17_bridge_restart",
+   "workspace": "calc",
+   "kill_bridge_between": true,
+   "prompts": [
+    "List the functions in calc.py (do not change anything).",
+    "Now fix the add function in calc.py (only edit the file)."
+   ],
+   "checks": {
+    "file_contains": {
+     "calc.py": [
+      "a + b"
+     ]
+    },
+    "log_contains": [
+     "bridge killed between turns",
+     "mul"
+    ]
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4222
+  },
+  {
+   "id": "e18_unicode_edit",
+   "workspace": "vn",
+   "prompt": "In đọc_tôi.md change the heading 'Dự án thử' to 'Dự án thật'. Keep everything else as it is.",
+   "checks": {
+    "file_contains": {
+     "đọc_tôi.md": [
+      "# Dự án thật",
+      "File này có tên tiếng Việt."
+     ]
+    },
+    "file_not_contains": {
+     "đọc_tôi.md": [
+      "Dự án thử"
+     ]
+    }
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4223
+  },
+  {
+   "id": "e19_new_session_same_folder",
+   "workspace": "vn",
+   "no_continue": true,
+   "prompts": [
+    "Create hello.txt containing exactly this line: xin chào",
+    "Read hello.txt and tell me exactly what it contains."
+   ],
+   "checks": {
+    "file_contains": {
+     "hello.txt": [
+      "xin chào"
+     ]
+    },
+    "log_contains": [
+     "xin chào"
+    ]
+   },
+   "launcher": true,
+   "launcher_exe": "dist/m365-opencode/m365-opencode.exe",
+   "port": 4224
   }
  ]
 }
