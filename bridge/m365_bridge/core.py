@@ -44,6 +44,7 @@ class Conversation:
     keys: list
     chat_url: str = ""
     names: dict = field(default_factory=dict)      # tool_call_id -> tool name
+    system: str = ""                               # hash of the system prompt it started with
     used: float = field(default_factory=time.time)
 
 
@@ -80,8 +81,12 @@ class Bridge:
         schemas = P.tool_schemas(tools)
         keys = [msg_key(m) for m in rest]
         want = self._model_for(req.get("model") or "")
-        shash = _h(system) + ":" + _h(json.dumps(sorted(schemas))) + ":" + want
+        shash = want                       # chats are matched on the model and the message history
         conv = self._match(shash, keys)
+        if conv is None and self.convs:
+            self._log_miss(keys)
+        elif conv is not None and conv.system != _h(system):
+            _log.info("system prompt changed since this chat started; continuing the same chat")
         for attempt in range(4):
             try:
                 if conv is not None and self._enter(conv):
@@ -91,6 +96,7 @@ class Bridge:
                     reply = self._send(text, self._recap(rest))
                 else:
                     conv = self._open(shash, want)
+                    conv.system = _h(system)
                     for m in rest:
                         for tc in (m.get("tool_calls") or []):
                             conv.names[tc.get("id", "")] = tc.get("function", {}).get("name", "tool")
@@ -158,6 +164,17 @@ class Bridge:
                 if best is None or n > len(best.keys):
                     best = c
         return best
+
+    def _log_miss(self, keys: list) -> None:
+        """Why no known chat matched (hashes and roles only: no conversation text in the log)."""
+        c = max(self.convs, key=lambda c: c.used)
+        n = 0
+        while n < min(len(c.keys), len(keys)) and c.keys[n] == keys[n]:
+            n += 1
+        kind = lambda k: k.split(":", 1)[0] + (":calls" if ":calls:" in k else "")
+        _log.info("no chat matches this history: newest chat knows %d message(s), request has %d, they agree on the "
+                  "first %d; next known %s, next sent %s", len(c.keys), len(keys), n,
+                  kind(c.keys[n]) if n < len(c.keys) else "-", kind(keys[n]) if n < len(keys) else "-")
 
     def _chat_url(self) -> str:
         try:
