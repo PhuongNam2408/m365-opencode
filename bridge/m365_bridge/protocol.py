@@ -214,6 +214,8 @@ Rules:
 - When the user asks you to change, add or create something in files, DO it with the tools (edit/write) in
   this reply; never only show the code. Each user message is a new request: a limit in an earlier one ("do not
   change anything") does not carry over.
+- Do NOT use this chat's own code interpreter, Python sandbox or file tools: they run on Microsoft's servers, not
+  on the user's computer, and the user never sees their files. Only tool blocks reach the user's computer.
 - You DO have access to the user's files and shell through these tools. Never say a file is not accessible or
   that you cannot edit it: read it or edit it with a tool block.
 - Answer in the language the user writes in.
@@ -382,8 +384,10 @@ def is_error_card(reply: str) -> bool:
 NO_ACCESS = re.compile(r"(isn't|is not|not) (accessible|available)|can(no|')t (access|edit|modify|read|open)|"
                        r"(don't|do not) have (access|the ability)|unable to (access|edit|modify|read)|"
                        r"(provide|share|paste|upload|send) (me )?(the )?(contents?|text) of|"
-                       r"(provide|share|paste|upload) (me )?(the|these|those|that|this) files?\b", re.I)
+                       r"(provide|share|paste|upload) (me )?(the|these|those|that|this) files?\b|"
+                       r"\bsandbox\b|execution environment|môi trường", re.I)
 NUDGE_TOOLS = ("You do have access to the files: this harness runs your tool blocks on the user's computer. "
+               "Your own sandbox or code interpreter is NOT the user's computer. "
                "Do the request now with tool blocks (format above); do not describe the change instead.")
 
 
@@ -392,7 +396,8 @@ def claims_no_access(reply: str) -> bool:
 
 
 # A reply that says files were created/changed although no tool ran for this request (Auto model, 15/12 r6).
-CLAIMS_DONE = re.compile(r"\b(created|updated|modified|edited|wrote|written|added|fixed|saved)\b", re.I)
+CLAIMS_DONE = re.compile(r"\b(created|updated|modified|edited|wrote|written|added|fixed|saved)\b|"
+                         r"đã (tạo|sửa|cập nhật|thêm|ghi|lưu)", re.I)
 NUDGE_NOT_DONE = ("No tool was run for this request, so nothing was created or changed on the user's computer yet. "
                   "Do it now with tool blocks (format above).")
 

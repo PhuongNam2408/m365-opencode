@@ -244,9 +244,9 @@ class BridgeTests(unittest.TestCase):
         self.assertIn("You do have access", be.sent[1])
 
     def test_no_access_claim_twice_is_returned_not_looped(self):
-        be = Stub(["The file is not accessible.", "Still not accessible, sorry."])
+        be = Stub(["The file is not accessible.", "Still not accessible, sorry.", "Not accessible at all."])
         r = Bridge(be).complete(self.first())
-        self.assertEqual((r.text, len(be.sent)), ("Still not accessible, sorry.", 2))
+        self.assertEqual((r.text, len(be.sent)), ("Not accessible at all.", 3))   # 2 nudges, then the reply
 
     def test_plain_answer_mentioning_access_words_is_not_nudged_when_no_tools(self):
         be = Stub(["Admins cannot access that setting."])
@@ -291,6 +291,20 @@ class BridgeTests(unittest.TestCase):
         be = Stub(["Please provide the contents of these two files:\nnotes.txt\nreadme.md", read])
         r = Bridge(be).complete(self.first("append a line to notes.txt"))
         self.assertEqual([c.name for c in r.calls], ["read"])
+
+    def test_sandbox_reply_is_nudged_up_to_twice(self):
+        """16/12 r8 e05 / r7 e11 (Auto): work done in Copilot's own sandbox, 'couldn't access the Windows workspace'."""
+        read = block("[[TOOL read]]\npath: notes.txt\n[[END]]")
+        be = Stub(["I couldn't access the Windows workspace from the available execution environment.",
+                   "The files were created in the sandbox.", read])
+        r = Bridge(be).complete(self.first("append a line to notes.txt"))
+        self.assertEqual([c.name for c in r.calls], ["read"])
+        self.assertIn("sandbox or code interpreter is NOT", be.sent[1])
+
+    def test_vietnamese_claim_without_tools_is_nudged(self):
+        read = block("[[TOOL read]]\npath: calc.py\n[[END]]")
+        be = Stub(["Đã tạo 2 file: calc.py và test_calc.py.", read])
+        self.assertEqual([c.name for c in Bridge(be).complete(self.first("tạo class")).calls], ["read"])
 
     def test_long_chat_moves_to_a_new_chat(self):
         be = Stub(["a", "b"])

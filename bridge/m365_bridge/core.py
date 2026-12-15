@@ -150,7 +150,7 @@ class Bridge:
                     elif P.looks_mangled(reply):
                         _log.warning("tool blocks garbled by the chat UI; asking Copilot to resend")
                         fix = P.MANGLED
-                    elif tools and _retry == 0 and P.claims_no_access(reply):
+                    elif tools and P.claims_no_access(reply):                       # at most twice
                         _log.warning("reply says the files are not accessible; reminding Copilot it has tools")
                         fix = P.NUDGE_TOOLS
                     elif tools and _retry == 0 and rest and rest[-1].get("role") == "user" \
