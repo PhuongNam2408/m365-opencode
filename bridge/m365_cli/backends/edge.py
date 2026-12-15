@@ -99,6 +99,16 @@ def _key(name: str) -> str:
     return re.sub(r"[\s\-_]+", "", (name or "").lower())
 
 
+# Copilot's status lines while it works (its English and Vietnamese UI): never an answer.
+PROGRESS_TEXT = re.compile(r"^(putting it together|thinking|working on it|generating|searching|reasoning|analy[sz]ing|"
+                           r"reading|looking|gathering|writing|đang)\b", re.I)
+
+
+def is_progress_text(text: str) -> bool:
+    t = " ".join((text or "").split())
+    return len(t) <= 80 and (t.endswith(("…", "...")) or bool(PROGRESS_TEXT.match(t)))
+
+
 def _norm(name: str) -> str:
     return " ".join((name or "").split()).lower()
 
@@ -770,8 +780,14 @@ class EdgeBackend(Backend):
             return self._is_new_reply(st, before_id, before_text)
 
         def steady_notice(st):
-            """Text of a notice card (instead of a reply) that has stayed unchanged for 2 s, else None."""
+            """Text of a notice card (instead of a reply) that has stayed unchanged for 2 s, else None. A short
+            status line ("Putting it together…") is Copilot still working, not an answer (16/12 r14 e16)."""
             n = st.get("notice")
+            if n and is_progress_text(n):
+                alive[0] = True
+                extend()
+                seen_notice[:] = [None, 0.0]
+                return None
             if n and not st["stop"] and (n != before_notice or notice_cleared):
                 if seen_notice[0] != n:
                     seen_notice[:] = [n, time.time()]

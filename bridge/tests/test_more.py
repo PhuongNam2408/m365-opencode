@@ -36,7 +36,8 @@ ALLOWED = {("m365_bridge/protocol.py", '"có"'), ("m365_cli/backends/edge.py", '
            ("m365_bridge/protocol.py", 'r"^\\s*(sorry, )?something went wrong\\b|^\\s*(rất tiếc, )?đã xảy ra lỗi"'),
            ("m365_bridge/protocol.py", 'r"\\bsandbox\\b|execution environment|môi trường"'),
            ("m365_bridge/protocol.py", 'r"đã (tạo|sửa|cập nhật|thêm|ghi|lưu)"'),
-           ("m365_bridge/protocol.py", 'r"\\b(sửa|thêm|tạo|đổi|xóa|xoá|viết|ghi)\\b"')}
+           ("m365_bridge/protocol.py", 'r"\\b(sửa|thêm|tạo|đổi|xóa|xoá|viết|ghi)\\b"'),
+           ("m365_cli/backends/edge.py", 'r"reading|looking|gathering|writing|đang)\\b"')}
 STRING_TOKENS = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", -1)}
 UNACCENTED = re.compile(r"\b(sau|truoc|giay|khong|chua)\b")
 

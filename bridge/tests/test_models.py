@@ -264,6 +264,26 @@ class StuckPage(unittest.TestCase):
             pass
 
 
+class StatusLines(unittest.TestCase):
+    def test_status_lines_are_not_answers(self):
+        for t in ("Putting it together…", "Thinking...", "Working on it", "Searching the web…", "Đang suy nghĩ…"):
+            self.assertTrue(edge.is_progress_text(t), t)
+        for t in ("Fixed add in calc.py.", "You've used today's GPT 6.2 Sol access. You are now using Auto.",
+                  "The answer is 42."):
+            self.assertFalse(edge.is_progress_text(t), t)
+
+    def test_waiting_goes_on_past_a_status_card(self):
+        """16/12 r14 e16: 'Putting it together…' (20 characters) was taken as the reply."""
+        be = backend(Menu(offered=["Auto"]))
+        be.poll, be.start_timeout, be.reply_timeout = 0.01, 5, 60
+        status = {"stop": False, "activity": "a1", "reply": None, "notice": "Putting it together…", "copies": 0}
+        states = iter([status] * 400)
+        be._state = lambda: next(states, None) or (_ for _ in ()).throw(TimeoutError("still waiting: good"))
+        be._is_new_reply = lambda st, a, b: False
+        with self.assertRaises(TimeoutError):          # would have returned the status text before the fix
+            be._wait_reply("x")
+
+
 class BridgeOnSuchAccounts(unittest.TestCase):
     def req(self, model, text="hi"):
         return {"model": model, "messages": [SYSTEM, {"role": "user", "content": text}]}
