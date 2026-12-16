@@ -251,6 +251,37 @@ class StuckPage(unittest.TestCase):
         self.assertLess(time.time() - t0, 5)
         self.assertIn("did not start answering", str(cm.exception))
 
+    def test_answer_that_stops_moving_is_stopped_and_retried(self):
+        """16/12 r16 e16: 72 characters, Stop visible, then nothing for 5 minutes."""
+        import time
+        stuck = {"stop": True, "activity": "a2", "reply": {"text": "```\n[[TOOL rea"}, "notice": None, "copies": 0,
+                 "new": True}
+        be = self._backend([stuck])
+        be.stall_timeout = 0.3
+        clicked = []
+        be._click_stop = lambda: clicked.append(1)
+        t0 = time.time()
+        with self.assertRaises(BackendError) as cm:
+            be._wait_reply("x")
+        self.assertLess(time.time() - t0, 5)
+        self.assertIn("stalled", str(cm.exception))
+        self.assertTrue(clicked)
+
+    def test_activity_without_new_text_is_not_a_stall(self):
+        import itertools
+        def states():
+            for i in range(200):                     # ~2 s of a page that keeps moving, then the test ends
+                yield {"stop": True, "activity": f"a{i}", "reply": {"text": "partial"}, "notice": None,
+                       "copies": 0, "new": True}
+            raise TimeoutError("still waiting: good")
+        be = self._backend([])
+        gen = states()
+        be._state = lambda: next(gen)
+        be.stall_timeout, be.reply_timeout = 0.3, 1.0
+        be._click_stop = lambda: None
+        with self.assertRaises(TimeoutError):           # never "stalled" while the page moves
+            be._wait_reply("x")
+
     def test_thinking_with_stop_visible_is_not_cut(self):
         thinking = {"stop": True, "activity": "a1", "reply": None, "notice": None, "copies": 0}
         done = {"stop": False, "activity": "a2", "reply": {"text": "answer"}, "notice": None, "copies": 1, "new": True}

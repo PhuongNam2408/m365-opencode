@@ -145,6 +145,7 @@ class EdgeBackend(Backend):
         self.sel = _sel if _sel is not None else json.loads(Path(selectors_path).read_text(encoding="utf-8"))
         self.reply_timeout = reply_timeout
         self.start_timeout = 90.0       # no sign of an answer this long after sending: the page is stuck
+        self.stall_timeout = 90.0       # an answer whose text does not move this long while Stop shows: stuck
         self.reply_hard_cap = reply_hard_cap
         self.max_message_chars = max_message_chars
         self.stable_secs = stable_secs
@@ -856,6 +857,7 @@ class EdgeBackend(Backend):
         # 2) wait until it is finished: Stop button gone and either a new Copy button appeared
         #    (the page adds it when the reply is complete) or the text stayed unchanged for a while
         text, since, saw_stop = st["reply"]["text"], time.time(), st["stop"]
+        last_act = st.get("activity")
         fresh = True
         extend()
         while True:
@@ -883,12 +885,21 @@ class EdgeBackend(Backend):
                     return self._notice_reply(n)
                 continue
             cur = st["reply"]
+            if st.get("activity") != last_act:        # the page still moves (reasoning, tool cards): not stalled
+                last_act, since = st.get("activity"), time.time()
             saw_stop = saw_stop or st["stop"]
             tick("writing", len(cur["text"]))
             if cur["text"] != text:
                 text, since = cur["text"], time.time()
                 extend()
                 continue
+            if st["stop"] and time.time() - since > self.stall_timeout:
+                # Stop still showing but the text has not moved for stall_timeout s: the answer is stuck
+                # (16/12 r16 e16: 72 characters, then nothing for 5 minutes). Stop it; the bridge retries.
+                self._click_stop()
+                self.debug_dump("stalled")
+                _log.warning(f"answer stalled: no change for {self.stall_timeout:.0f}s with Stop visible")
+                raise BackendError(f"Copilot's answer stalled for {self.stall_timeout:.0f} s.")
             if st["stop"] or not text.strip():
                 continue
             if st["copies"] > before_copies:

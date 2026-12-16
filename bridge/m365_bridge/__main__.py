@@ -57,6 +57,7 @@ def make_backend(cfg: dict, headless: bool, model: str | None, window: str = "no
         fallback_models=cfg.get("model_fallbacks", []),
     )
     be.start_timeout = float(cfg.get("reply_start_timeout_sec", 90))
+    be.stall_timeout = float(cfg.get("reply_stall_timeout_sec", 90))
     return be
 
 
