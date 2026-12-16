@@ -116,6 +116,73 @@ class ServeSignsIn(unittest.TestCase):
         self.assertFalse((trace / "login").exists())
 
 
+class LeftoverBrowser(unittest.TestCase):
+    """16/12 r17: an Edge left behind by a killed bridge held the profile; every later start failed at once."""
+
+    def _fake_playwright(self, fails):
+        import types
+        calls = []
+
+        class Ctx:
+            pages = []
+
+            def add_init_script(self, _s):
+                pass
+
+            def new_page(self):
+                return object()
+
+        class Chromium:
+            def launch_persistent_context(self, *a, **k):
+                calls.append(1)
+                if len(calls) <= fails:
+                    raise RuntimeError("Target page, context or browser has been closed (profile in use)")
+                return Ctx()
+
+        class PW:
+            chromium = Chromium()
+
+            def stop(self):
+                pass
+
+        mod = types.ModuleType("playwright.sync_api")
+        mod.sync_playwright = lambda: types.SimpleNamespace(start=lambda: PW())
+        return mod, calls
+
+    def _start(self, fails, killed):
+        from m365_cli import procinfo
+        mod, calls = self._fake_playwright(fails)
+        saved = sys.modules.get("playwright.sync_api"), procinfo.kill_browsers_using, edge.time.sleep
+        sys.modules["playwright.sync_api"] = mod
+        procinfo.kill_browsers_using = lambda p: killed
+        edge.time.sleep = lambda s: None
+        try:
+            be = edge.EdgeBackend("https://x", "C:/p", True, "", _sel={})
+            be.start()
+            return be, calls
+        finally:
+            if saved[0] is not None:
+                sys.modules["playwright.sync_api"] = saved[0]
+            else:
+                sys.modules.pop("playwright.sync_api", None)
+            procinfo.kill_browsers_using, edge.time.sleep = saved[1], saved[2]
+
+    def test_leftover_is_ended_and_start_retried(self):
+        be, calls = self._start(fails=1, killed=2)
+        self.assertEqual(len(calls), 2)
+        self.assertIsNotNone(be.page)
+
+    def test_nothing_to_end_reports_the_error(self):
+        from m365_cli.backends.base import BackendError
+        with self.assertRaises(BackendError):
+            self._start(fails=1, killed=0)
+
+    def test_never_touches_other_profiles_off_windows(self):
+        from m365_cli import procinfo
+        if os.name != "nt":
+            self.assertEqual(procinfo.kill_browsers_using("C:/p"), 0)
+
+
 class LauncherTellsTheUser(unittest.TestCase):
     """The bridge runs in its own minimized console: what it needs from the user must reach the user's terminal."""
 

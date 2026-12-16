@@ -84,3 +84,33 @@ def pid_alive(pid: int, start: int = 0) -> bool:
         return False
     alive, now = _probe(pid)
     return alive and not (start and now is not None and now != start)
+
+
+def kill_browsers_using(profile_dir: str) -> int:
+    """Windows: end the msedge/chrome processes started with --user-data-dir=<profile_dir> (an Edge left behind by
+    a bridge that was killed keeps the profile locked, 16/12 r17). Only that profile, which belongs to m365-opencode:
+    the user's own Edge windows use another profile and are never touched. Returns how many were ended."""
+    if os.name != "nt" or not profile_dir:
+        return 0
+    import subprocess
+    want = os.path.normcase(os.path.abspath(profile_dir)).rstrip("\\/")
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
+          "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
+                             text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    killed = 0
+    for line in out.splitlines():
+        pid, _, cmd = line.partition("\t")
+        if not pid.strip().isdigit() or "--user-data-dir" not in cmd:
+            continue
+        if want in os.path.normcase(cmd).replace('"', ""):
+            try:
+                subprocess.run(["taskkill", "/F", "/PID", pid.strip()], capture_output=True, timeout=15,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                killed += 1
+            except (OSError, subprocess.SubprocessError):
+                pass
+    return killed

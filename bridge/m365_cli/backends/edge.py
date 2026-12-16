@@ -202,10 +202,22 @@ class EdgeBackend(Backend):
                 args += ["--window-position=-2400,-2400", "--window-size=1280,900"]
             else:
                 args.append("--start-maximized")
-        try:
-            self.ctx = self._pw.chromium.launch_persistent_context(
+        def launch():
+            return self._pw.chromium.launch_persistent_context(
                 self.profile_dir, channel=self.channel or None, headless=self.headless,
                 no_viewport=True, args=args)
+        try:
+            try:
+                self.ctx = launch()
+            except Exception as first:  # noqa: BLE001
+                # an Edge left over from a killed bridge may hold this (m365-opencode only) profile: end it, retry once
+                from .. import procinfo
+                n = procinfo.kill_browsers_using(self.profile_dir)
+                if not n:
+                    raise first
+                _log.warning(f"ended {n} leftover browser process(es) holding profile {self.profile_dir}; retrying")
+                time.sleep(2)
+                self.ctx = launch()
         except Exception as ex:  # noqa: BLE001
             self._pw.stop()
             self._pw = None
