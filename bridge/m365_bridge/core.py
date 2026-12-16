@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import log
-from .backends.base import BackendError, ModelLimitError
+from .backends.base import BackendError, ModelLimitError, ThrottledError
 from .inputs import split_message, make_recap
 
 from . import protocol as P
@@ -182,7 +182,7 @@ class Bridge:
                 if self._cancel.is_set():
                     self._forget(conv)        # what reached Copilot is unknown: the next request replays
                     return Result("", [], aborted=True)
-                if recovered or isinstance(ex, ErrorCard):
+                if recovered or isinstance(ex, (ErrorCard, ThrottledError)):
                     raise
                 recovered = True
                 _log.warning("Copilot page failed (%s); restarting the browser and replaying the history",
@@ -317,15 +317,34 @@ class Bridge:
                         for i, m in enumerate(rest)]
         return (head + "\n\n# Conversation so far (continue from the last message)\n" + "\n\n".join(rendered))
 
+    THROTTLE_WAITS = (30, 60, 120)     # seconds before each new try when Copilot says "too many requests"
+
+    def _send_patiently(self, part: str) -> str:
+        """Send one message; while Copilot limits requests, wait and send it again in the same chat. Its notice is
+        never an answer (16/12 n7: it was passed to OpenCode, and the nudge that followed made it worse)."""
+        for wait in (*self.THROTTLE_WAITS, None):
+            try:
+                return self.backend.send(part)
+            except ThrottledError as ex:
+                if wait is None:
+                    raise ThrottledError("Copilot is limiting requests (too many in a short time) and still refuses "
+                                         f"after {sum(self.THROTTLE_WAITS)} s. Wait a few minutes, then send your "
+                                         "message again.") from ex
+                _log.warning("Copilot limits requests: sending again in %d s", wait)
+                print(f"Copilot is limiting requests; trying again in {wait} s...", flush=True)
+                if self._cancel.wait(wait):
+                    raise                       # stopped in OpenCode meanwhile
+        raise AssertionError("unreachable")
+
     def _send(self, text: str, recap: str) -> str:
         limit = int(getattr(self.backend, "max_message_chars", 15000) or 15000)
         parts = split_message(text, limit, recap)
         self._sends += len(parts)
         for i, part in enumerate(parts[:-1], 1):
             _log.info("sending part %d/%d (%d chars)", i, len(parts), len(part))
-            self.backend.send(part)
+            self._send_patiently(part)
         t0 = time.time()
-        reply = self.backend.send(parts[-1])
+        reply = self._send_patiently(parts[-1])
         _log.info("sent %d chars in %d part(s), reply %d chars after %.1fs", len(text), len(parts), len(reply),
                   time.time() - t0)
         return reply

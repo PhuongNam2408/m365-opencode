@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from m365_bridge.backends.base import Backend, ModelLimitError  # noqa: E402
+from m365_bridge.backends.base import Backend, ModelLimitError, ThrottledError  # noqa: E402
 from m365_bridge import protocol as P  # noqa: E402
 from m365_bridge.core import Bridge  # noqa: E402
 from m365_bridge.server import Worker, serve  # noqa: E402
@@ -56,6 +56,46 @@ class Stub(Backend):
         self.next_calls += 1
         self.model = "Auto"
         return "Auto"
+
+
+class Throttled(unittest.TestCase):
+    """16/12 n7: "We're temporarily unable to respond to this volume of requests" reached OpenCode as the answer."""
+    NOTICE = "We're temporarily unable to respond to this volume of requests. Please try again later.\n\nShare feedback"
+    REQ = {"messages": [SYSTEM, {"role": "user", "content": "Fix the add function in calc.py"}], "tools": TOOLS}
+
+    def _bridge(self, replies, waits=(0, 0, 0)):
+        be = Stub(replies)
+        br = Bridge(be)
+        br.THROTTLE_WAITS = waits
+        return be, br
+
+    def test_waits_and_sends_the_same_message_again(self):
+        be, br = self._bridge([ThrottledError("x"), ThrottledError("x"), block("[[TOOL read]]\npath: calc.py\n[[END]]")])
+        res = br.complete(self.REQ)
+        self.assertEqual(res.calls[0].name, "read")
+        self.assertEqual((len(be.sent), len(set(be.sent)), be.chats), (3, 1, 1))          # same message, same chat
+
+    def test_gives_up_with_a_clear_error_and_no_browser_restart(self):
+        be, br = self._bridge([ThrottledError("x")] * 4)
+        with self.assertRaisesRegex(ThrottledError, "Wait a few minutes"):
+            br.complete(self.REQ)
+        self.assertEqual(len(be.sent), 4)
+        self.assertFalse(hasattr(be, "closed"))
+
+    def test_stop_in_opencode_ends_the_wait(self):
+        be, br = self._bridge([ThrottledError("x")] * 4, waits=(60, 60, 60))
+        threading.Timer(0.3, br.cancel).start()
+        self.assertTrue(br.complete(self.REQ).aborted)
+        self.assertEqual(len(be.sent), 1)
+
+    def test_the_notice_is_recognised(self):
+        from m365_bridge.backends.edge import EdgeBackend
+        be = EdgeBackend.__new__(EdgeBackend)
+        be.sel = {"limit_patterns": ["now using auto"]}
+        with self.assertRaises(ThrottledError):
+            be._notice_reply(self.NOTICE)
+        answer = "HTTP 429 means too many requests. " + "The server asks the client to slow down. " * 10
+        self.assertEqual(be._notice_reply(answer), answer)
 
 
 class ParseTests(unittest.TestCase):

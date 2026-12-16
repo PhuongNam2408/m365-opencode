@@ -20,7 +20,8 @@ from urllib.parse import urlparse
 
 from .. import log
 from . import page_js as js
-from .base import Backend, BackendError, ChatLeftError, ModelLimitError, NotSignedIn, Progress
+from .base import (Backend, BackendError, ChatLeftError, ModelLimitError, NotSignedIn, Progress,
+                   ThrottledError)
 
 # keep the page running at full speed even when the window is minimised or covered
 BROWSER_ARGS = [
@@ -731,7 +732,8 @@ class EdgeBackend(Backend):
         raise BackendError("The message was not sent: the input box still has text.")
 
     def _notice_reply(self, notice: str) -> str:
-        """A notice card is the reply; one that says the model's quota is used up raises ModelLimitError."""
+        """A notice card is the reply; one that says the model's quota is used up raises ModelLimitError, one that
+        says there are too many requests ThrottledError."""
         if _is_ui_notice(notice, self.sel.get("limit_patterns", [])):
             _log.info(f"Copilot notice ({len(notice)} characters): \"{' '.join(notice.split())}\"")
         else:                              # a card that may be the model's own words: its size only
@@ -745,6 +747,8 @@ class EdgeBackend(Backend):
                 err = ModelLimitError("Model quota used up: " + notice.strip()[:200])
                 err.auto_switched = "now using auto" in _norm_notice(notice)
                 raise err
+            if len(notice) < 300 and is_limit_notice(notice, THROTTLE_MARKERS):
+                raise ThrottledError(" ".join(notice.split()))
         return notice
 
     def _mark_exhausted(self, name: str, notice: str = "") -> None:

@@ -20,6 +20,11 @@ class ModelLimitError(BackendError):
     auto_switched: bool = False
 
 
+class ThrottledError(BackendError):
+    """Copilot refuses for a while: too many requests in a short time, whatever the model. Nothing was answered; the
+    chat stays usable and the same message can be sent again later."""
+
+
 class NotSignedIn(BackendError):
     """Copilot sent the browser to Microsoft's sign-in and nothing there can be passed without the user (an email
     or password box, an account that is not offered, a page that does not move). The fix is a visible sign-in."""
