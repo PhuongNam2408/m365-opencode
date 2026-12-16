@@ -10,6 +10,7 @@ The command is now simply **`m365`**.
 - Large files are read in consecutive pieces, so Copilot no longer believes it has seen a whole file when the middle was cut.
 - A reply that only describes a change, or claims one that never ran, is sent back to Copilot to be done.
 - When Copilot shows no sign of an answer for 90 seconds, the browser is restarted and the conversation replayed, instead of waiting 5 minutes.
+- When Copilot stops in the middle of a file and asks you to paste the rest, it is told to read on by itself.
 - A model whose quota is used up is skipped until midnight.
 - When Copilot says it gets too many requests, the bridge waits and sends the message again (after 30, 60 and 120 seconds) instead of showing that notice as the answer.
 - `m365 login`, or a second bridge, never closes an Edge that is still answering; only one left behind by a bridge that was killed.

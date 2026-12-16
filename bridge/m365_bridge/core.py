@@ -149,6 +149,9 @@ class Bridge:
                     elif P.looks_mangled(reply):
                         _log.warning("tool blocks garbled by the chat UI; asking Copilot to resend")
                         fix = P.MANGLED
+                    elif tools and P.asks_for_the_rest(reply):                      # at most twice
+                        _log.warning("reply asks the user for the rest of a file; asking Copilot to read on")
+                        fix = P.NUDGE_READ_ON
                     elif tools and P.claims_no_access(reply):                       # at most twice
                         _log.warning("reply says the files are not accessible; reminding Copilot it has tools")
                         fix = P.NUDGE_TOOLS

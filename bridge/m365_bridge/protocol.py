@@ -433,6 +433,21 @@ def claims_no_access(reply: str) -> bool:
     return "[[TOOL" not in reply and bool(NO_ACCESS.search(reply))
 
 
+# Stops in the middle of a file and asks the USER for the rest (Auto, 16/12 n9 e16: "The supplied content only reaches
+# line 875 ... Please provide the remaining lines of devices.py"), although the read tool would give it.
+WANTS_REST = re.compile(r"\b(provide|share|paste|upload|send|supply)\b[^.?!\n]{0,30}\b(remaining|rest of|remainder|"
+                        r"missing|next|complete|full|entire)\b[^.?!\n]{0,30}\b(lines?|parts?|sections?|contents?|"
+                        r"excerpts?|text|files?|[\w-]+\.\w{1,6})\b|"
+                        r"(cung cấp|dán|gửi|tải lên)[^.?!\n]{0,40}(còn lại|đầy đủ|còn thiếu|toàn bộ)", re.I)
+NUDGE_READ_ON = ("The user will not paste anything: the rest of the file is on the user's computer and you can read it. "
+                 "Go on yourself with read tool blocks, offset = the line after the last one you have (or grep for a "
+                 "name), until you have what the request needs.")
+
+
+def asks_for_the_rest(reply: str) -> bool:
+    return "[[TOOL" not in reply and bool(WANTS_REST.search(reply))
+
+
 # A reply that says files were created/changed although no tool ran for this request (Auto model, 15/12 r6).
 CLAIMS_DONE = re.compile(r"\b(created|updated|modified|edited|wrote|written|added|fixed|saved)\b|"
                          r"đã (tạo|sửa|cập nhật|thêm|ghi|lưu)", re.I)

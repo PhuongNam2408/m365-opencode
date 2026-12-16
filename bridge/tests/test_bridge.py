@@ -332,6 +332,24 @@ class BridgeTests(unittest.TestCase):
         r = Bridge(be).complete(self.first("append a line to notes.txt"))
         self.assertEqual([c.name for c in r.calls], ["read"])
 
+    def test_asking_the_user_for_the_rest_of_a_file_gets_a_nudge(self):
+        """16/12 n9 e16 (Auto): read up to line 875 of 4000, then asked the user for the remaining lines."""
+        read = block("[[TOOL read]]\npath: devices.py\noffset: 876\n[[END]]")
+        for ask in ("The supplied content only reaches line 875, so I can't reliably identify either name yet.\n\nPlease "
+                    "provide the remaining lines of devices.py, including the final line.",
+                    "Please upload the complete devices.py so I can read it end to end.",
+                    "Anh gửi giúp phần còn lại của devices.py nhé."):
+            be = Stub([ask, read])
+            r = Bridge(be).complete(self.first("What is the last name in devices.py?"))
+            self.assertEqual([c.name for c in r.calls], ["read"], ask)
+            self.assertIn("Go on yourself", be.sent[1])
+
+    def test_normal_answers_are_not_taken_as_asking_for_the_rest(self):
+        for text in ("The last name is METER_4000; the remaining lines only hold numbers.",
+                     "send_packet() sends the data. The next part of the file parses it.",
+                     "I read the complete file: 4000 lines."):
+            self.assertFalse(P.asks_for_the_rest(text), text)
+
     def test_sandbox_reply_is_nudged_up_to_twice(self):
         """16/12 r8 e05 / r7 e11 (Auto): work done in Copilot's own sandbox, 'couldn't access the Windows workspace'."""
         read = block("[[TOOL read]]\npath: notes.txt\n[[END]]")
