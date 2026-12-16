@@ -16,8 +16,7 @@
       "return a - b\n\n\ndef mul"
      ]
     }
-   },
-   "port": 4201
+   }
   },
   {
    "id": "e02_tests_and_run",
@@ -35,8 +34,7 @@
     "log_contains": [
      "OK"
     ]
-   },
-   "port": 4202
+   }
   },
   {
    "id": "e03_multiturn",
@@ -56,8 +54,7 @@
     "log_contains": [
      "List the functions"
     ]
-   },
-   "port": 4203
+   }
   },
   {
    "id": "e04_bigfile",
@@ -71,8 +68,7 @@
     "unchanged": [
      "devices.py"
     ]
-   },
-   "port": 4204
+   }
   },
   {
    "id": "e05_vietnamese_names_crlf",
@@ -87,8 +83,7 @@
     "crlf_kept": [
      "ghi chú.txt"
     ]
-   },
-   "port": 4205
+   }
   },
   {
    "id": "e06_failing_command",
@@ -98,8 +93,7 @@
     "log_contains": [
      "not a git repository"
     ]
-   },
-   "port": 4206
+   }
   },
   {
    "id": "e07_new_file",
@@ -116,8 +110,7 @@
       "mul"
      ]
     }
-   },
-   "port": 4207
+   }
   },
   {
    "id": "e08_model_gpt",
@@ -130,13 +123,11 @@
       "def mul(a, b):\n    \"\"\""
      ]
     }
-   },
-   "port": 4208
+   }
   },
   {
    "id": "e09_launcher",
    "workspace": "calc",
-   "port": 4209,
    "prompt": "The add function in calc.py is wrong. Fix it (only edit the file).",
    "checks": {
     "file_contains": {
@@ -163,8 +154,7 @@
     "max_secs": 90,
     "expect_error": true
    },
-   "note": "the user's ~/.m365 profile; while its session is expired this must stop fast with a clear message",
-   "port": 4210
+   "note": "the user's ~/.m365 profile; while its session is expired this must stop fast with a clear message"
   },
   {
    "id": "e11_refactor_class",
@@ -179,8 +169,7 @@
     "log_contains": [
      "OK"
     ]
-   },
-   "port": 4211
+   }
   },
   {
    "id": "e12_english_only_output",
@@ -188,8 +177,7 @@
    "prompt": "Say hello in one short sentence.",
    "checks": {
     "bridge_output_english": true
-   },
-   "port": 4212
+   }
   },
   {
    "id": "m01_model_copilot",
@@ -202,7 +190,6 @@
      "Traceback"
     ]
    },
-   "port": 4213,
    "opencode_model": "copilot",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
@@ -224,7 +211,6 @@
      "model 'Opus 5.5' used up"
     ]
    },
-   "port": 4214,
    "opencode_model": "opus",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
@@ -246,7 +232,6 @@
      "model 'Sonnet 5.5' used up"
     ]
    },
-   "port": 4215,
    "opencode_model": "sonnet",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
@@ -268,7 +253,6 @@
      "model 'GPT 6.2 Sol' used up"
     ]
    },
-   "port": 4216,
    "opencode_model": "gpt",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
@@ -290,7 +274,6 @@
      "model 'Auto' used up"
     ]
    },
-   "port": 4217,
    "opencode_model": "auto",
    "prompt": "In one sentence: what does calc.py contain? Mention the file name calc. Do not change anything."
   },
@@ -307,8 +290,7 @@
     "log_contains": [
      "OK"
     ]
-   },
-   "port": 4218
+   }
   },
   {
    "id": "e14_search",
@@ -321,8 +303,7 @@
     "unchanged": [
      "devices.py"
     ]
-   },
-   "port": 4219
+   }
   },
   {
    "id": "e15_long_file",
@@ -339,8 +320,7 @@
       "1: 1,"
      ]
     }
-   },
-   "port": 4220
+   }
   },
   {
    "id": "e16_big_read",
@@ -356,8 +336,7 @@
     ],
     "max_turn_secs": 360
    },
-   "timeout_min": 8,
-   "port": 4221
+   "timeout_min": 8
   },
   {
    "id": "e17_bridge_restart",
@@ -377,8 +356,7 @@
      "bridge killed between turns",
      "mul"
     ]
-   },
-   "port": 4222
+   }
   },
   {
    "id": "e18_unicode_edit",
@@ -396,8 +374,7 @@
       "Dự án thử"
      ]
     }
-   },
-   "port": 4223
+   }
   },
   {
    "id": "e19_new_session_same_folder",
@@ -416,8 +393,7 @@
     "log_contains": [
      "xin chào"
     ]
-   },
-   "port": 4224
+   }
   }
  ]
 }

@@ -3,6 +3,7 @@ A (pid, start time) pair names one process for good: a pid alone can be reused, 
 from __future__ import annotations
 
 import os
+import re
 
 
 def _kernel32():
@@ -79,31 +80,50 @@ def pid_alive(pid: int, start: int = 0) -> bool:
     return alive and not (start and now is not None and now != start)
 
 
-def kill_browsers_using(profile_dir: str) -> int:
-    """Windows: end the msedge/chrome processes started with --user-data-dir=<profile_dir> (an Edge left behind by
-    a bridge that was killed keeps the profile locked, 16/12 r17). Only that profile, which belongs to m365-opencode:
-    the user's own Edge windows use another profile and are never touched. Returns how many were ended."""
-    if os.name != "nt" or not profile_dir:
-        return 0
+# "--user-data-dir=C:\\a b" (the whole argument quoted, when the path has a space), --user-data-dir="C:\\a b" or bare
+DATA_DIR_RE = re.compile(r'"--user-data-dir=([^"]+)"|--user-data-dir="([^"]+)"|--user-data-dir=([^\s"]+)')
+
+
+def _browsers(profile_dir: str) -> list:
+    """(pid, parent pid) of every main msedge/chrome process started with --user-data-dir=<profile_dir>. Their
+    helper processes (--type=...) are left out: they end with the main one."""
     import subprocess
     want = os.path.normcase(os.path.abspath(profile_dir)).rstrip("\\/")
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
-          "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
+          "ForEach-Object { \"$($_.ProcessId)`t$($_.ParentProcessId)`t$($_.CommandLine)\" }")
     try:
         out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
-                             text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+                             text=True, errors="replace", timeout=30,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
-        return 0
-    killed = 0
+        return []
+    found = []
     for line in out.splitlines():
-        pid, _, cmd = line.partition("\t")
-        if not pid.strip().isdigit() or "--user-data-dir" not in cmd:
+        pid, _, rest = line.partition("\t")
+        parent, _, cmd = rest.partition("\t")
+        m = DATA_DIR_RE.search(cmd)
+        path = next((g for g in m.groups() if g), "") if m else ""
+        if pid.isdigit() and parent.isdigit() and path and "--type=" not in cmd \
+                and os.path.normcase(path).rstrip("\\/") == want:
+            found.append((int(pid), int(parent)))
+    return found
+
+
+def kill_browsers_using(profile_dir: str) -> int:
+    """Windows: end an Edge that a killed bridge left behind (it keeps the profile locked); returns how many were
+    ended. Left behind means that the process which started it is gone. An Edge whose bridge still runs is in use
+    (another m365 window, a login, a test run) and is never touched, nor is any other profile."""
+    if os.name != "nt" or not profile_dir:
+        return 0
+    import subprocess
+    killed = 0
+    for pid, parent in _browsers(profile_dir):
+        if pid_alive(parent):
             continue
-        if want in os.path.normcase(cmd).replace('"', ""):
-            try:
-                subprocess.run(["taskkill", "/F", "/PID", pid.strip()], capture_output=True, timeout=15,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                killed += 1
-            except (OSError, subprocess.SubprocessError):
-                pass
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            killed += 1
+        except (OSError, subprocess.SubprocessError):
+            pass
     return killed

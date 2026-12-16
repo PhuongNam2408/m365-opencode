@@ -150,7 +150,7 @@ class LeftoverBrowser(unittest.TestCase):
         return mod, calls
 
     def _start(self, fails, killed):
-        from m365_cli import procinfo
+        from m365_bridge import procinfo
         mod, calls = self._fake_playwright(fails)
         saved = sys.modules.get("playwright.sync_api"), procinfo.kill_browsers_using, edge.time.sleep
         sys.modules["playwright.sync_api"] = mod
@@ -173,14 +173,99 @@ class LeftoverBrowser(unittest.TestCase):
         self.assertIsNotNone(be.page)
 
     def test_nothing_to_end_reports_the_error(self):
-        from m365_cli.backends.base import BackendError
+        from m365_bridge.backends.base import BackendError
         with self.assertRaises(BackendError):
             self._start(fails=1, killed=0)
 
     def test_never_touches_other_profiles_off_windows(self):
-        from m365_cli import procinfo
+        from m365_bridge import procinfo
         if os.name != "nt":
             self.assertEqual(procinfo.kill_browsers_using("C:/p"), 0)
+
+
+class OnlyOrphansAreEnded(unittest.TestCase):
+    """`m365 login` or a second bridge must never end the Edge of a bridge that still answers."""
+    MAIN = r'"C:\\Edge\\msedge.exe" --no-first-run --user-data-dir={} --remote-debugging-pipe'
+    PROF = os.path.abspath("/x/prof")
+
+    def _run(self, lines, alive):
+        from unittest import mock
+        from m365_bridge import procinfo
+        ended = []
+
+        def run(cmd, **_k):
+            if cmd[0] == "taskkill":
+                ended.append(int(cmd[-1]))
+            return mock.Mock(stdout="\n".join("\t".join(map(str, x)) for x in lines))
+        with mock.patch.object(procinfo.os, "name", "nt"), mock.patch("subprocess.run", run), \
+                mock.patch.object(procinfo, "pid_alive", lambda pid, start=0: pid in alive):
+            return procinfo.kill_browsers_using(self.PROF), ended
+
+    def test_in_use_is_left_alone(self):
+        self.assertEqual(self._run([(10, 5, self.MAIN.format(self.PROF))], alive={5}), (0, []))
+
+    def test_orphan_is_ended_once(self):
+        child = self.MAIN.format(self.PROF) + " --type=renderer"
+        self.assertEqual(self._run([(10, 5, self.MAIN.format(self.PROF)), (11, 10, child)], alive={10}), (1, [10]))
+
+    def test_other_profiles_are_left_alone(self):
+        lines = [(10, 5, self.MAIN.format(p)) for p in (self.PROF + "2", os.path.join(self.PROF, "sub"), os.path.abspath("/other"))] + [(12, 5, "msedge.exe")]
+        self.assertEqual(self._run(lines, alive=set()), (0, []))
+
+    def test_path_with_a_space_is_quoted_by_windows(self):
+        self.PROF = os.path.abspath("/x/my prof")
+        for arg in (f'"--user-data-dir={self.PROF}"', f'--user-data-dir="{self.PROF}"'):
+            for rest in ("--remote-debugging-pipe", "about:blank", ""):
+                self.assertEqual(self._run([(10, 5, f"msedge.exe --a {arg} {rest}")], alive=set()), (1, [10]), arg + rest)
+                self.assertEqual(self._run([(10, 5, f"msedge.exe --a {arg} {rest}")], alive={5}), (0, []))
+
+
+EDGE = next((p for p in (Path(os.environ.get(v, "C:/")) / "Microsoft/Edge/Application/msedge.exe"
+                         for v in ("ProgramFiles(x86)", "ProgramFiles")) if p.is_file()), None)
+
+
+@unittest.skipUnless(os.name == "nt" and EDGE, "needs Windows and Edge")
+class OrphansOnRealEdge(unittest.TestCase):
+    """The same with a real Edge (headless, its own temporary profile)."""
+
+    def setUp(self):
+        self.profile = tempfile.mkdtemp(prefix="m365 edge ")          # a space: the path is quoted on the command line
+
+    def tearDown(self):
+        import shutil
+        from m365_bridge import procinfo
+        for pid, _ in procinfo._browsers(self.profile):
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+        time.sleep(1)
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+    def _wait(self, n):
+        from m365_bridge import procinfo
+        for _ in range(20):
+            found = procinfo._browsers(self.profile)
+            if len(found) == n:
+                return found
+            time.sleep(0.5)
+        self.fail(f"expected {n} browser(s) on the profile, found {found}")
+
+    def test_playwright_browser_in_use_is_left_alone(self):
+        from playwright.sync_api import sync_playwright
+        from m365_bridge import procinfo
+        with sync_playwright() as pw:
+            ctx = pw.chromium.launch_persistent_context(self.profile, channel="msedge", headless=True)
+            self._wait(1)
+            self.assertEqual(procinfo.kill_browsers_using(self.profile), 0)
+            self.assertEqual(ctx.new_page().evaluate("1 + 1"), 2)
+            ctx.close()
+
+    def test_orphan_is_ended(self):
+        from m365_bridge import procinfo
+        code = ("import subprocess, sys; subprocess.Popen([sys.argv[1], '--headless=new', '--no-first-run', "
+                "'--remote-debugging-port=0', '--user-data-dir=' + sys.argv[2], 'about:blank'])")
+        subprocess.run([sys.executable, "-c", code, str(EDGE), self.profile], timeout=30)       # its parent ends here
+        self._wait(1)
+        self.assertEqual(procinfo.kill_browsers_using(self.profile), 1)
+        self._wait(0)
 
 
 class LauncherTellsTheUser(unittest.TestCase):

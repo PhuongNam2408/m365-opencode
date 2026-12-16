@@ -210,7 +210,7 @@ class EdgeBackend(Backend):
             try:
                 self.ctx = launch()
             except Exception as first:  # noqa: BLE001
-                # an Edge left over from a killed bridge may hold this (m365-opencode only) profile: end it, retry once
+                # an Edge left behind by a killed bridge may hold this profile: end it (only then), retry once
                 from .. import procinfo
                 n = procinfo.kill_browsers_using(self.profile_dir)
                 if not n:

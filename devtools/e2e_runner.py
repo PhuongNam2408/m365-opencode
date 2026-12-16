@@ -10,7 +10,7 @@ this PC, for example {"account": "me@example.com", "profile_dir": "..."}.
 A job is a JSON file in testruns\\queue (devtools/make_e2e_jobs.py writes them), run one at a time in name order:
     {"id": "...", "kind": "build"}          PyInstaller -> dist\\m365\\m365.exe
     {"id": "...", "kind": "unit_tests"}     bridge unit tests
-    {"id": "...", "kind": "opencode", "workspace": "calc", "prompt": "...", "port": 4201, ...}
+    {"id": "...", "kind": "opencode", "workspace": "calc", "prompt": "...", ...}
 Results: testruns\\<id>\\result.json and the logs next to it. testruns\\cancel\\<id> stops a running job,
 testruns\\STOP ends the runner. It restarts by itself when this file changes."""
 from __future__ import annotations
@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -68,6 +69,13 @@ def kill_port(port: int) -> None:
     out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
     for pid in {int(x) for x in out.split() if x.isdigit()}:
         kill_tree(pid)
+
+
+def free_port() -> int:
+    """A port of its own for every job: never the bridge of the user or of another test run."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def run(cmd: list, jid: str, minutes: float, log, cwd: Path, env: dict):
@@ -124,7 +132,7 @@ def job_opencode(job: dict, out: Path) -> dict:
     own bridge, then OpenCode. The run never touches the user's own ~/.m365 or OpenCode config."""
     if not EXE.is_file():
         return {"rc": None, "error": f"{EXE} is missing: run a build job first"}
-    ws, home, port = out / "ws", out / "home", int(job.get("port", 4150))
+    ws, home, port = out / "ws", out / "home", free_port()
     shutil.copytree(REPO / "testdata" / job["workspace"], ws)
     conf = (REPO / "config" / "opencode.jsonc").read_text(encoding="utf-8")
     conf = conf.replace("http://127.0.0.1:4143/v1", f"http://127.0.0.1:{port}/v1")
